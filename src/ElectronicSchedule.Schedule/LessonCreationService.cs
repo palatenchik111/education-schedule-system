@@ -23,6 +23,12 @@ public class LessonCreationService
         CreateLessonRequest request,
         CancellationToken cancellationToken = default)
     {
+        // ИСПРАВЛЕНИЕ 2: проверка на null
+        if (request is null)
+        {
+            throw new ArgumentNullException(nameof(request));
+        }
+
         _logger.LogInformation(
             "Попытка создания занятия. GroupId: {GroupId}, TeacherId: {TeacherId}, RoomId: {RoomId}, Date: {Date}",
             request.GroupId,
@@ -32,7 +38,7 @@ public class LessonCreationService
 
         // Формируем запрос на проверку конфликтов
         var conflictRequest = new CheckConflictRequest(
-            LessonId: null, // Новое занятие, не редактированое
+            LessonId: null,
             request.GroupId,
             request.TeacherId,
             request.RoomId,
@@ -40,7 +46,7 @@ public class LessonCreationService
             request.StartTime,
             request.EndTime);
 
-        // Вызов через контракт — мы не знаем, какая реализация стоит за интерфейсом
+        // ИСПРАВЛЕНИЕ 4: передаем cancellationToken
         var conflictResult = await _conflictCheckService.CheckAsync(conflictRequest, cancellationToken);
 
         // Отрицательный сценарий: обнаружен конфликт
@@ -62,7 +68,7 @@ public class LessonCreationService
             return false;
         }
 
-        // Успешный сценарий: добавить сохранение в БД через EF Core
+        // Успешный сценарий
         _logger.LogInformation("Занятие успешно создано");
         return true;
     }

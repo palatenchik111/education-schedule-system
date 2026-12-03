@@ -88,4 +88,16 @@ public class ConflictCheckServiceTests
         Assert.Null(result.ErrorCode);
         Assert.Empty(result.Conflicts);
     }
+
+    [Fact]
+    public async Task CheckAsync_WithNullRequest_ThrowsArgumentNullException()
+    {
+        // Arrange
+        var logger = NullLogger<ConflictCheckService>.Instance;
+        var service = new ConflictCheckService(logger);
+
+        // Act & Assert
+        await Assert.ThrowsAsync<ArgumentNullException>(
+            () => service.CheckAsync(null!));
+    }
 }

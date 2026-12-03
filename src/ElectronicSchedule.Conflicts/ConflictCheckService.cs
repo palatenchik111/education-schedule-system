@@ -10,10 +10,10 @@ public class ConflictCheckService : IConflictCheckService
 {
     private readonly ILogger<ConflictCheckService> _logger;
 
-    // Занятая аудитория для демонстрации отрицательного сценария
-    private static readonly Guid BusyRoomId = Guid.Parse("3c4d5e6f-3333-4444-5555-666677778888");
+    // ИСПРАВЛЕНИЕ 1: вынесли в константу с понятным именем
+    private static readonly Guid DemoBusyRoomId = Guid.Parse("3c4d5e6f-3333-4444-5555-666677778888");
 
-    // ИСПРАВЛЕНИЕ ДЕФЕКТА 2: кэшируем пустой список, чтобы избежать аллокации памяти
+    // ИСПРАВЛЕНИЕ 5: кэшируем пустой список
     private static readonly IReadOnlyList<ConflictDto> EmptyConflicts = Array.Empty<ConflictDto>();
 
     public ConflictCheckService(ILogger<ConflictCheckService> logger)
@@ -25,7 +25,13 @@ public class ConflictCheckService : IConflictCheckService
         CheckConflictRequest request,
         CancellationToken cancellationToken = default)
     {
-        // Журналирование с контекстом: передаем ключевые параметры
+        // ИСПРАВЛЕНИЕ 3: проверка на null
+        if (request is null)
+        {
+            throw new ArgumentNullException(nameof(request));
+        }
+
+        // Журналирование с контекстом
         _logger.LogInformation(
             "Начало проверки конфликтов. LessonId: {LessonId}, RoomId: {RoomId}, TeacherId: {TeacherId}, Date: {Date}",
             request.LessonId,
@@ -33,7 +39,7 @@ public class ConflictCheckService : IConflictCheckService
             request.TeacherId,
             request.Date);
 
-        // ИСПРАВЛЕНИЕ ДЕФЕКТА 1: Проверка временного интервала
+        // Проверка временного интервала
         if (request.StartTime >= request.EndTime)
         {
             _logger.LogWarning(
@@ -48,13 +54,13 @@ public class ConflictCheckService : IConflictCheckService
 
             return Task.FromResult(new ConflictCheckResult(
                 false,
-                "INVALID_TIME_RANGE",
+                ConflictErrorCodes.InvalidTimeRange,
                 new List<ConflictDto> { invalidConflict }));
         }
 
         // Имитация проверки занятости аудитории
-        // Добавить запрос к БД через EF Core
-        if (request.RoomId == BusyRoomId)
+        // Добавить БД
+        if (request.RoomId == DemoBusyRoomId)
         {
             _logger.LogWarning("Обнаружен конфликт аудитории. RoomId: {RoomId}", request.RoomId);
 
@@ -65,13 +71,13 @@ public class ConflictCheckService : IConflictCheckService
 
             return Task.FromResult(new ConflictCheckResult(
                 false,
-                "ROOM_CONFLICT",
+                ConflictErrorCodes.RoomConflict,
                 new List<ConflictDto> { roomConflict }));
         }
 
         _logger.LogInformation("Проверка конфликтов завершена успешно");
 
-        // ИСПРАВЛЕНИЕ ДЕФЕКТА 2: используем кэшированный пустой список
+        // Используем кэшированный пустой список
         return Task.FromResult(new ConflictCheckResult(true, null, EmptyConflicts));
     }
 }
