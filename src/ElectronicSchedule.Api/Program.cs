@@ -43,18 +43,16 @@ using (var scope = app.Services.CreateScope())
 }
 
 // Middleware
-if (app.Environment.IsDevelopment())
+app.UseSwagger();
+app.UseSwaggerUI(c =>
 {
-    app.UseSwagger();
-    app.UseSwaggerUI(c =>
-    {
-        c.DocumentTitle = "Расписание API";
-        c.SwaggerEndpoint("/swagger/v1/swagger.json", "Electronic Schedule API v1");
-    });
-}
+    c.DocumentTitle = "Расписание API";
+    c.SwaggerEndpoint("/swagger/v1/swagger.json", "Electronic Schedule API v1");
+});
 
-app.UseHttpsRedirection();
-app.UseStaticFiles();
+app.UseDefaultFiles(); 
+app.UseStaticFiles();  
+
 app.MapControllers();
 
 app.Run();
