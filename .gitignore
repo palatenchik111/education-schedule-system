@@ -34,3 +34,6 @@ appsettings.Development.json
 *.pfx
 *.pem
 secrets.json"mock_secret.txt" 
+"*.db" 
+"*.db-shm" 
+"*.db-wal" 
