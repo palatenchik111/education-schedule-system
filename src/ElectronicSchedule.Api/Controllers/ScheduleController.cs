@@ -1,4 +1,5 @@
 using ElectronicSchedule.Api.Data;
+using ElectronicSchedule.Api.Models;
 using ElectronicSchedule.Contracts;
 using ElectronicSchedule.Schedule;
 using Microsoft.AspNetCore.Mvc;
@@ -10,7 +11,7 @@ namespace ElectronicSchedule.Api.Controllers;
 /// Управление расписанием занятий
 /// </summary>
 [ApiController]
-[Route("api/[controller]")]
+[Route("api/schedule")]
 [Produces("application/json")]
 public class ScheduleController : ControllerBase
 {
@@ -24,41 +25,58 @@ public class ScheduleController : ControllerBase
     }
 
     /// <summary>
-    /// Получить расписание с фильтрацией
+    /// Получить расписание с фильтрацией по группе, преподавателю, аудитории и дате
     /// </summary>
-    /// <param name="groupId">Фильтр по группе (необязательно)</param>
-    /// <param name="teacherId">Фильтр по преподавателю (необязательно)</param>
-    /// <param name="roomId">Фильтр по аудитории (необязательно)</param>
-    /// <param name="date">Фильтр по дате (необязательно)</param>
     [HttpGet]
-    [ProducesResponseType(typeof(IEnumerable<LessonEntity>), 200)]
+    [ProducesResponseType(typeof(IEnumerable<LessonViewDto>), 200)]
     public async Task<IActionResult> GetSchedule(
         [FromQuery] Guid? groupId,
         [FromQuery] Guid? teacherId,
         [FromQuery] Guid? roomId,
         [FromQuery] DateOnly? date,
-        CancellationToken cancellationToken)
+        [FromQuery] bool onlyPublished = false,
+        CancellationToken cancellationToken = default)
     {
-        var query = _db.Lessons.AsQueryable();
+        var query =
+            from lesson in _db.Lessons
+            join g in _db.Groups on lesson.GroupId equals g.Id
+            join t in _db.Teachers on lesson.TeacherId equals t.Id
+            join d in _db.Disciplines on lesson.DisciplineId equals d.Id
+            join r in _db.Rooms on lesson.RoomId equals r.Id
+            select new { lesson, g, t, d, r };
 
         if (groupId.HasValue)
-            query = query.Where(l => l.GroupId == groupId.Value);
+            query = query.Where(x => x.lesson.GroupId == groupId.Value);
 
         if (teacherId.HasValue)
-            query = query.Where(l => l.TeacherId == teacherId.Value);
+            query = query.Where(x => x.lesson.TeacherId == teacherId.Value);
 
         if (roomId.HasValue)
-            query = query.Where(l => l.RoomId == roomId.Value);
+            query = query.Where(x => x.lesson.RoomId == roomId.Value);
 
         if (date.HasValue)
-            query = query.Where(l => l.Date == date.Value);
+            query = query.Where(x => x.lesson.Date == date.Value);
 
-        var lessons = await query
-            .OrderBy(l => l.Date)
-            .ThenBy(l => l.StartTime)
+        if (onlyPublished)
+            query = query.Where(x => x.lesson.Status == "Published");
+
+        var result = await query
+            .OrderBy(x => x.lesson.Date)
+            .ThenBy(x => x.lesson.StartTime)
+            .Select(x => new LessonViewDto(
+                x.lesson.Id,
+                x.g.Name,
+                x.t.FullName,
+                x.d.Name,
+                x.r.Number,
+                x.lesson.Date,
+                x.lesson.StartTime,
+                x.lesson.EndTime,
+                x.lesson.LessonType,
+                x.lesson.Status))
             .ToListAsync(cancellationToken);
 
-        return Ok(lessons);
+        return Ok(result);
     }
 
     /// <summary>
@@ -91,6 +109,15 @@ public class ScheduleController : ControllerBase
         if (!ModelState.IsValid)
             return BadRequest(ModelState);
 
+        var referencesExist =
+            await _db.Groups.AnyAsync(g => g.Id == request.GroupId, cancellationToken) &&
+            await _db.Teachers.AnyAsync(t => t.Id == request.TeacherId, cancellationToken) &&
+            await _db.Disciplines.AnyAsync(d => d.Id == request.DisciplineId, cancellationToken) &&
+            await _db.Rooms.AnyAsync(r => r.Id == request.RoomId, cancellationToken);
+
+        if (!referencesExist)
+            return BadRequest(new { message = "Указаны несуществующие справочные данные" });
+
         var isSuccess = await _lessonService.CreateLessonAsync(request, cancellationToken);
 
         if (!isSuccess)
@@ -98,7 +125,7 @@ public class ScheduleController : ControllerBase
             return Conflict(new
             {
                 message = "Обнаружен конфликт расписания",
-                details = "Проверьте время, аудиторию или преподавателя"
+                details = "Проверьте корректность временного интервала и занятость аудитории"
             });
         }
 
@@ -123,7 +150,7 @@ public class ScheduleController : ControllerBase
     }
 
     /// <summary>
-    /// Опубликовать занятие (изменить статус на Published)
+    /// Опубликовать занятие
     /// </summary>
     [HttpPost("lessons/{id}/publish")]
     [ProducesResponseType(204)]
@@ -142,7 +169,7 @@ public class ScheduleController : ControllerBase
     }
 
     /// <summary>
-    /// Отменить занятие (изменить статус на Cancelled)
+    /// Отменить занятие
     /// </summary>
     [HttpDelete("lessons/{id}")]
     [ProducesResponseType(204)]

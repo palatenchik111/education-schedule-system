@@ -6,53 +6,54 @@ using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
 
-// 1. Настройка БД (SQLite)
+// Настройка базы данных SQLite
 builder.Services.AddDbContext<ApplicationDbContext>(options =>
     options.UseSqlite(builder.Configuration.GetConnectionString("DefaultConnection")
                       ?? "Data Source=schedule.db"));
 
-// 2. Регистрация модулей
+// Регистрация модулей проекта через Dependency Injection
 builder.Services.AddScoped<IConflictCheckService, ConflictCheckService>();
 builder.Services.AddScoped<LessonCreationService>();
 
-// 3. Настройка Swagger
+// Контроллеры и Swagger
+builder.Services.AddControllers();
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen(c =>
 {
     c.SwaggerDoc("v1", new Microsoft.OpenApi.Models.OpenApiInfo
     {
-        Title = "Electronic Schedule API",
+        Title = "Электронное расписание API",
         Version = "v1",
-        Description = "API для управления электронным расписанием образовательной организации"
+        Description = "API для хранения, просмотра и формирования электронного расписания образовательной организации"
     });
-    // XML-комментарии
+
     var xmlFile = $"{System.Reflection.Assembly.GetExecutingAssembly().GetName().Name}.xml";
     var xmlPath = Path.Combine(AppContext.BaseDirectory, xmlFile);
-    if (File.Exists(xmlPath)) c.IncludeXmlComments(xmlPath);
+    if (File.Exists(xmlPath))
+        c.IncludeXmlComments(xmlPath);
 });
-
-builder.Services.AddControllers();
 
 var app = builder.Build();
 
-// Автоматическое создание БД при запуске
+// Создание базы и наполнение демонстрационными данными
 using (var scope = app.Services.CreateScope())
 {
     var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
-    db.Database.EnsureCreated(); // Создает файл schedule.db, если его нет
+    db.Database.EnsureCreated();
+    await DbSeeder.SeedAsync(db);
 }
 
-// Middleware
+
 app.UseSwagger();
 app.UseSwaggerUI(c =>
 {
-    c.DocumentTitle = "Расписание API";
+    c.DocumentTitle = "Электронное расписание API";
     c.SwaggerEndpoint("/swagger/v1/swagger.json", "Electronic Schedule API v1");
 });
 
-app.UseDefaultFiles(); 
-app.UseStaticFiles();  
 
+app.UseDefaultFiles();
+app.UseStaticFiles();
 app.MapControllers();
 
 app.Run();
