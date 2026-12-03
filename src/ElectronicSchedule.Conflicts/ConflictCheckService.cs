@@ -10,8 +10,11 @@ public class ConflictCheckService : IConflictCheckService
 {
     private readonly ILogger<ConflictCheckService> _logger;
 
-    // "Занятая" аудитория для демонстрации отрицательного сценария
+    // Занятая аудитория для демонстрации отрицательного сценария
     private static readonly Guid BusyRoomId = Guid.Parse("3c4d5e6f-3333-4444-5555-666677778888");
+
+    // ИСПРАВЛЕНИЕ ДЕФЕКТА 2: кэшируем пустой список, чтобы избежать аллокации памяти
+    private static readonly IReadOnlyList<ConflictDto> EmptyConflicts = Array.Empty<ConflictDto>();
 
     public ConflictCheckService(ILogger<ConflictCheckService> logger)
     {
@@ -30,11 +33,13 @@ public class ConflictCheckService : IConflictCheckService
             request.TeacherId,
             request.Date);
 
-        // Валидация временного интервала
+        // ИСПРАВЛЕНИЕ ДЕФЕКТА 1: Проверка временного интервала
         if (request.StartTime >= request.EndTime)
         {
-            _logger.LogWarning("Некорректный временной интервал: {StartTime} - {EndTime}",
-                request.StartTime, request.EndTime);
+            _logger.LogWarning(
+                "Некорректный временной интервал: {StartTime} - {EndTime}",
+                request.StartTime,
+                request.EndTime);
 
             var invalidConflict = new ConflictDto(
                 "InvalidTimeRange",
@@ -47,6 +52,7 @@ public class ConflictCheckService : IConflictCheckService
                 new List<ConflictDto> { invalidConflict }));
         }
 
+        // Имитация проверки занятости аудитории
         // Добавить запрос к БД через EF Core
         if (request.RoomId == BusyRoomId)
         {
@@ -54,7 +60,7 @@ public class ConflictCheckService : IConflictCheckService
 
             var roomConflict = new ConflictDto(
                 "Room",
-                Guid.NewGuid(), // ID конкурирующего занятия
+                Guid.NewGuid(),
                 "Аудитория занята в указанное время");
 
             return Task.FromResult(new ConflictCheckResult(
@@ -64,6 +70,8 @@ public class ConflictCheckService : IConflictCheckService
         }
 
         _logger.LogInformation("Проверка конфликтов завершена успешно");
-        return Task.FromResult(new ConflictCheckResult(true, null, new List<ConflictDto>()));
+
+        // ИСПРАВЛЕНИЕ ДЕФЕКТА 2: используем кэшированный пустой список
+        return Task.FromResult(new ConflictCheckResult(true, null, EmptyConflicts));
     }
 }
