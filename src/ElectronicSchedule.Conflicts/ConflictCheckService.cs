@@ -30,7 +30,7 @@ public class ConflictCheckService : IConflictCheckService
             request.TeacherId,
             request.Date);
 
-        // Валидация временного интервала
+        // ИСПРАВЛЕНИЕ ДЕФЕКТА 1: Проверка временного интервала
         if (request.StartTime >= request.EndTime)
         {
             _logger.LogWarning("Некорректный временной интервал: {StartTime} - {EndTime}",
@@ -47,6 +47,7 @@ public class ConflictCheckService : IConflictCheckService
                 new List<ConflictDto> { invalidConflict }));
         }
 
+        // Имитация проверки занятости аудитории
         // Добавить запрос к БД через EF Core
         if (request.RoomId == BusyRoomId)
         {
@@ -54,7 +55,7 @@ public class ConflictCheckService : IConflictCheckService
 
             var roomConflict = new ConflictDto(
                 "Room",
-                Guid.NewGuid(), // ID конкурирующего занятия
+                Guid.NewGuid(),
                 "Аудитория занята в указанное время");
 
             return Task.FromResult(new ConflictCheckResult(

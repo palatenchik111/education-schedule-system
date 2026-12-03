@@ -13,7 +13,7 @@ public class ConflictCheckServiceTests
     [Fact]
     public async Task CheckAsync_WithBusyRoom_ReturnsRoomConflict()
     {
-        // Arrange — подготовка данных
+        // Arrange - подготовка данных
         var logger = NullLogger<ConflictCheckService>.Instance;
         var service = new ConflictCheckService(logger);
         var busyRoomId = Guid.Parse("3c4d5e6f-3333-4444-5555-666677778888");
@@ -27,16 +27,17 @@ public class ConflictCheckServiceTests
             StartTime: new TimeOnly(9, 0),
             EndTime: new TimeOnly(10, 30));
 
-        // Act — выполнение действия
+        // Act - выполнение действия
         var result = await service.CheckAsync(request);
 
-        // Assert — проверка результата
+        // Assert - проверка результата
         Assert.False(result.Success);
         Assert.Equal("ROOM_CONFLICT", result.ErrorCode);
         Assert.Single(result.Conflicts);
         Assert.Equal("Room", result.Conflicts[0].Type);
     }
 
+    // Регрессионный тест для Дефекта 1
     [Fact]
     public async Task CheckAsync_WithInvalidTimeRange_ReturnsInvalidTimeRange()
     {
@@ -59,6 +60,8 @@ public class ConflictCheckServiceTests
         // Assert
         Assert.False(result.Success);
         Assert.Equal("INVALID_TIME_RANGE", result.ErrorCode);
+        Assert.Single(result.Conflicts);
+        Assert.Equal("InvalidTimeRange", result.Conflicts[0].Type);
     }
 
     [Fact]
@@ -72,7 +75,7 @@ public class ConflictCheckServiceTests
             LessonId: null,
             GroupId: Guid.NewGuid(),
             TeacherId: Guid.NewGuid(),
-            RoomId: Guid.NewGuid(), // Свободная аудитория
+            RoomId: Guid.NewGuid(),
             Date: DateOnly.FromDateTime(DateTime.Today),
             StartTime: new TimeOnly(9, 0),
             EndTime: new TimeOnly(10, 30));
