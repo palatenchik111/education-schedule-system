@@ -22,6 +22,8 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\ElectronicSchedule.Schedule\ElectronicSchedule.Schedule.csproj" />
+    <ProjectReference Include="..\..\src\ElectronicSchedule.Conflicts\ElectronicSchedule.Conflicts.csproj" />
+    <ProjectReference Include="..\..\src\ElectronicSchedule.Contracts\ElectronicSchedule.Contracts.csproj" />
   </ItemGroup>
 
 </Project>
