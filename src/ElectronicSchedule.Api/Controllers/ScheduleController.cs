@@ -69,8 +69,7 @@ public class ScheduleController : ControllerBase
     public async Task<IActionResult> GetLessonById(Guid id, CancellationToken cancellationToken)
     {
         var lesson = await _db.Lessons.FindAsync(new object[] { id }, cancellationToken);
-        if (lesson == null) return NotFound(new { message = "Занятие не найдено" });
-        return Ok(lesson);
+        return lesson == null ? NotFound(new { message = "Занятие не найдено" }) : Ok(lesson);
     }
 
     [HttpPost("lessons")]
@@ -81,18 +80,8 @@ public class ScheduleController : ControllerBase
     {
         if (!ModelState.IsValid) return BadRequest(ModelState);
 
-        var referencesExist =
-            await _db.Groups.AnyAsync(g => g.Id == request.GroupId, cancellationToken) &&
-            await _db.Teachers.AnyAsync(t => t.Id == request.TeacherId, cancellationToken) &&
-            await _db.Disciplines.AnyAsync(d => d.Id == request.DisciplineId, cancellationToken) &&
-            await _db.Rooms.AnyAsync(r => r.Id == request.RoomId, cancellationToken);
-
-        if (!referencesExist)
-            return BadRequest(new { message = "Указаны несуществующие справочные данные" });
-
         var isSuccess = await _lessonService.CreateLessonAsync(request, cancellationToken);
-        if (!isSuccess)
-            return Conflict(new { message = "Обнаружен конфликт расписания" });
+        if (!isSuccess) return Conflict(new { message = "Обнаружен конфликт расписания" });
 
         var newLesson = new LessonEntity
         {
@@ -139,6 +128,7 @@ public class ScheduleController : ControllerBase
         lesson.StartTime = request.StartTime;
         lesson.EndTime = request.EndTime;
         lesson.LessonType = request.LessonType;
+
         if (lesson.Status == "Cancelled") lesson.Status = "Draft";
 
         await _db.SaveChangesAsync(cancellationToken);
@@ -170,6 +160,7 @@ public class ScheduleController : ControllerBase
     }
 }
 
+// DTO для обновления (переноса) занятия
 public record UpdateLessonRequest(
     Guid GroupId, Guid TeacherId, Guid DisciplineId, Guid RoomId,
     DateOnly Date, TimeOnly StartTime, TimeOnly EndTime, string LessonType);
