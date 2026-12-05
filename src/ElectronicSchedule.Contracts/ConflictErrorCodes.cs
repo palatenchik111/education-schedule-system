@@ -2,7 +2,6 @@ namespace ElectronicSchedule.Contracts;
 
 /// <summary>
 /// Коды ошибок проверки конфликтов.
-/// Используются для единообразия между модулями.
 /// </summary>
 public static class ConflictErrorCodes
 {

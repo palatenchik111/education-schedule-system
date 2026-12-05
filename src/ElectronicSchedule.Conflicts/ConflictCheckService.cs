@@ -1,83 +1,99 @@
 using ElectronicSchedule.Contracts;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 
 namespace ElectronicSchedule.Conflicts;
 
 /// <summary>
-/// Реализация проверки конфликтов расписания.
+/// Реализация проверки конфликтов расписания с использованием реальной БД.
 /// </summary>
 public class ConflictCheckService : IConflictCheckService
 {
+    private readonly DbContext _db;
     private readonly ILogger<ConflictCheckService> _logger;
-
-    // ИСПРАВЛЕНИЕ 1: вынесли в константу с понятным именем
-    private static readonly Guid DemoBusyRoomId = Guid.Parse("3c4d5e6f-3333-4444-5555-666677778888");
-
-    // ИСПРАВЛЕНИЕ 5: кэшируем пустой список
     private static readonly IReadOnlyList<ConflictDto> EmptyConflicts = Array.Empty<ConflictDto>();
 
-    public ConflictCheckService(ILogger<ConflictCheckService> logger)
+    public ConflictCheckService(DbContext db, ILogger<ConflictCheckService> logger)
     {
+        _db = db ?? throw new ArgumentNullException(nameof(db));
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
     }
 
-    public Task<ConflictCheckResult> CheckAsync(
+    public async Task<ConflictCheckResult> CheckAsync(
         CheckConflictRequest request,
         CancellationToken cancellationToken = default)
     {
-        // ИСПРАВЛЕНИЕ 3: проверка на null
         if (request is null)
-        {
             throw new ArgumentNullException(nameof(request));
-        }
 
-        // Журналирование с контекстом
         _logger.LogInformation(
-            "Начало проверки конфликтов. LessonId: {LessonId}, RoomId: {RoomId}, TeacherId: {TeacherId}, Date: {Date}",
-            request.LessonId,
-            request.RoomId,
-            request.TeacherId,
-            request.Date);
+            "Начало проверки конфликтов. LessonId: {LessonId}, Date: {Date}, Time: {StartTime}-{EndTime}",
+            request.LessonId, request.Date, request.StartTime, request.EndTime);
 
-        // Проверка временного интервала
         if (request.StartTime >= request.EndTime)
         {
-            _logger.LogWarning(
-                "Некорректный временной интервал: {StartTime} - {EndTime}",
-                request.StartTime,
-                request.EndTime);
+            _logger.LogWarning("Некорректный временной интервал: {StartTime} - {EndTime}",
+                request.StartTime, request.EndTime);
 
-            var invalidConflict = new ConflictDto(
-                "InvalidTimeRange",
-                null,
-                "Время начала должно быть раньше времени окончания");
-
-            return Task.FromResult(new ConflictCheckResult(
-                false,
-                ConflictErrorCodes.InvalidTimeRange,
-                new List<ConflictDto> { invalidConflict }));
+            return new ConflictCheckResult(false, ConflictErrorCodes.InvalidTimeRange,
+                new List<ConflictDto>
+                {
+                    new ConflictDto("InvalidTimeRange", null, "Время начала должно быть раньше времени окончания")
+                });
         }
 
-        // Имитация проверки занятости аудитории
-        // Добавить БД
-        if (request.RoomId == DemoBusyRoomId)
+        var conflicts = new List<ConflictDto>();
+        var lessons = _db.Set<LessonEntity>();
+
+        var baseQuery = lessons
+            .Where(l => l.Date == request.Date)
+            .Where(l => l.Status != "Cancelled")
+            .Where(l => request.LessonId == null || l.Id != request.LessonId.Value);
+
+        // Проверка занятости аудитории
+        var roomConflictLesson = await baseQuery
+            .FirstOrDefaultAsync(l => l.RoomId == request.RoomId &&
+                                      l.StartTime < request.EndTime &&
+                                      l.EndTime > request.StartTime, cancellationToken);
+
+        if (roomConflictLesson != null)
         {
-            _logger.LogWarning("Обнаружен конфликт аудитории. RoomId: {RoomId}", request.RoomId);
+            conflicts.Add(new ConflictDto("Room", roomConflictLesson.Id, "Аудитория уже занята в это время"));
+        }
 
-            var roomConflict = new ConflictDto(
-                "Room",
-                Guid.NewGuid(),
-                "Аудитория занята в указанное время");
+        // Проверка занятости преподавателя
+        var teacherConflictLesson = await baseQuery
+            .FirstOrDefaultAsync(l => l.TeacherId == request.TeacherId &&
+                                      l.StartTime < request.EndTime &&
+                                      l.EndTime > request.StartTime, cancellationToken);
 
-            return Task.FromResult(new ConflictCheckResult(
-                false,
-                ConflictErrorCodes.RoomConflict,
-                new List<ConflictDto> { roomConflict }));
+        if (teacherConflictLesson != null)
+        {
+            conflicts.Add(new ConflictDto("Teacher", teacherConflictLesson.Id, "Преподаватель уже ведет занятие в это время"));
+        }
+
+        // Проверка занятости учебной группы
+        var groupConflictLesson = await baseQuery
+            .FirstOrDefaultAsync(l => l.GroupId == request.GroupId &&
+                                      l.StartTime < request.EndTime &&
+                                      l.EndTime > request.StartTime, cancellationToken);
+
+        if (groupConflictLesson != null)
+        {
+            conflicts.Add(new ConflictDto("Group", groupConflictLesson.Id, "Учебная группа уже имеет занятие в это время"));
+        }
+
+        if (conflicts.Count > 0)
+        {
+            string mainErrorCode = conflicts.Any(c => c.Type == "Room") ? ConflictErrorCodes.RoomConflict :
+                                   conflicts.Any(c => c.Type == "Teacher") ? ConflictErrorCodes.TeacherConflict :
+                                   ConflictErrorCodes.GroupConflict;
+
+            _logger.LogWarning("Обнаружены конфликты: {Conflicts}", string.Join(", ", conflicts.Select(c => c.Type)));
+            return new ConflictCheckResult(false, mainErrorCode, conflicts);
         }
 
         _logger.LogInformation("Проверка конфликтов завершена успешно");
-
-        // Используем кэшированный пустой список
-        return Task.FromResult(new ConflictCheckResult(true, null, EmptyConflicts));
+        return new ConflictCheckResult(true, null, EmptyConflicts);
     }
 }

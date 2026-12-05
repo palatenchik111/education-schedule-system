@@ -6,16 +6,14 @@ using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
 
-// Настройка базы данных SQLite
 builder.Services.AddDbContext<ApplicationDbContext>(options =>
     options.UseSqlite(builder.Configuration.GetConnectionString("DefaultConnection")
                       ?? "Data Source=schedule.db"));
 
-// Регистрация модулей проекта через Dependency Injection
+builder.Services.AddScoped<DbContext>(sp => sp.GetRequiredService<ApplicationDbContext>());
 builder.Services.AddScoped<IConflictCheckService, ConflictCheckService>();
 builder.Services.AddScoped<LessonCreationService>();
 
-// Контроллеры и Swagger
 builder.Services.AddControllers();
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen(c =>
@@ -24,18 +22,15 @@ builder.Services.AddSwaggerGen(c =>
     {
         Title = "Электронное расписание API",
         Version = "v1",
-        Description = "API для хранения, просмотра и формирования электронного расписания образовательной организации"
+        Description = "API для управления расписанием"
     });
-
     var xmlFile = $"{System.Reflection.Assembly.GetExecutingAssembly().GetName().Name}.xml";
     var xmlPath = Path.Combine(AppContext.BaseDirectory, xmlFile);
-    if (File.Exists(xmlPath))
-        c.IncludeXmlComments(xmlPath);
+    if (File.Exists(xmlPath)) c.IncludeXmlComments(xmlPath);
 });
 
 var app = builder.Build();
 
-// Создание базы и наполнение демонстрационными данными
 using (var scope = app.Services.CreateScope())
 {
     var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
@@ -43,14 +38,12 @@ using (var scope = app.Services.CreateScope())
     await DbSeeder.SeedAsync(db);
 }
 
-
 app.UseSwagger();
 app.UseSwaggerUI(c =>
 {
-    c.DocumentTitle = "Электронное расписание API";
     c.SwaggerEndpoint("/swagger/v1/swagger.json", "Electronic Schedule API v1");
+    c.RoutePrefix = "swagger";
 });
-
 
 app.UseDefaultFiles();
 app.UseStaticFiles();
