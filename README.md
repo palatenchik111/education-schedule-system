@@ -18,7 +18,7 @@ dotnet --version
 ## Получение проекта
 
 ```bash
-git clone <адрес-репозитория>
+git clone https://github.com/palatenchik111/education-schedule-system
 cd ElectronicSchedule
 ```
 
@@ -54,4 +54,4 @@ dotnet test
 dotnet run --project src/ElectronicSchedule.Api
 ```
 
-После запуска API становится доступно по адресу, указанному приложением в консоли.
+После запуска API становится доступно по адресу, указанному приложением в консоли(http://localhost:5000).
