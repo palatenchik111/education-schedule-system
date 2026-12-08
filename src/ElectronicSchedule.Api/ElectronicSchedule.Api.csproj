@@ -9,6 +9,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="9.0.0" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="9.0.0">
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
       <PrivateAssets>all</PrivateAssets>
@@ -18,12 +19,14 @@
     <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="9.0.0" />
     <PackageReference Include="Swashbuckle.AspNetCore" Version="6.5.0" />
     <PackageReference Include="System.Diagnostics.DiagnosticSource" Version="9.0.0" />
+    <PackageReference Include="System.IdentityModel.Tokens.Jwt" Version="8.3.0" />
   </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\ElectronicSchedule.Contracts\ElectronicSchedule.Contracts.csproj" />
     <ProjectReference Include="..\ElectronicSchedule.Conflicts\ElectronicSchedule.Conflicts.csproj" />
     <ProjectReference Include="..\ElectronicSchedule.Schedule\ElectronicSchedule.Schedule.csproj" />
+    <ProjectReference Include="..\ElectronicSchedule.Reference\ElectronicSchedule.Reference.csproj" />
   </ItemGroup>
 
 </Project>

@@ -2,6 +2,7 @@ using ElectronicSchedule.Api.Data;
 using ElectronicSchedule.Api.Models;
 using ElectronicSchedule.Contracts;
 using ElectronicSchedule.Schedule;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 
@@ -13,20 +14,16 @@ namespace ElectronicSchedule.Api.Controllers;
 public class ScheduleController : ControllerBase
 {
     private readonly ApplicationDbContext _db;
-    private readonly LessonCreationService _lessonService;
-    private readonly IConflictCheckService _conflictCheckService;
+    private readonly LessonService _lessonService;
 
-    public ScheduleController(
-        ApplicationDbContext db,
-        LessonCreationService lessonService,
-        IConflictCheckService conflictCheckService)
+    public ScheduleController(ApplicationDbContext db, LessonService lessonService)
     {
         _db = db;
         _lessonService = lessonService;
-        _conflictCheckService = conflictCheckService;
     }
 
     [HttpGet]
+    [AllowAnonymous]
     [ProducesResponseType(typeof(IEnumerable<LessonViewDto>), 200)]
     public async Task<IActionResult> GetSchedule(
         [FromQuery] Guid? groupId,
@@ -64,6 +61,7 @@ public class ScheduleController : ControllerBase
     }
 
     [HttpGet("lessons/{id}")]
+    [AllowAnonymous]
     [ProducesResponseType(typeof(LessonEntity), 200)]
     [ProducesResponseType(404)]
     public async Task<IActionResult> GetLessonById(Guid id, CancellationToken cancellationToken)
@@ -73,94 +71,66 @@ public class ScheduleController : ControllerBase
     }
 
     [HttpPost("lessons")]
+    [Authorize(Roles = "admin")]
     [ProducesResponseType(typeof(LessonEntity), 201)]
-    [ProducesResponseType(409)]
     [ProducesResponseType(400)]
+    [ProducesResponseType(409)]
+    [ProducesResponseType(401)]
     public async Task<IActionResult> CreateLesson([FromBody] CreateLessonRequest request, CancellationToken cancellationToken)
     {
-        if (!ModelState.IsValid) return BadRequest(ModelState);
+        if (!ModelState.IsValid)
+            return BadRequest(new { message = "Некорректные данные", errors = ModelState });
 
-        var isSuccess = await _lessonService.CreateLessonAsync(request, cancellationToken);
-        if (!isSuccess) return Conflict(new { message = "Обнаружен конфликт расписания" });
-
-        var newLesson = new LessonEntity
+        var result = await _lessonService.CreateLessonAsync(request, cancellationToken);
+        if (!result.Success)
         {
-            Id = Guid.NewGuid(),
-            GroupId = request.GroupId,
-            TeacherId = request.TeacherId,
-            DisciplineId = request.DisciplineId,
-            RoomId = request.RoomId,
-            Date = request.Date,
-            StartTime = request.StartTime,
-            EndTime = request.EndTime,
-            LessonType = request.LessonType,
-            Status = "Draft"
-        };
+            var statusCode = result.ErrorCode?.Contains("CONFLICT") == true ? 409 : 400;
+            return StatusCode(statusCode, new { message = result.Message, errorCode = result.ErrorCode });
+        }
 
-        _db.Lessons.Add(newLesson);
-        await _db.SaveChangesAsync(cancellationToken);
-        return CreatedAtAction(nameof(GetLessonById), new { id = newLesson.Id }, newLesson);
+        return CreatedAtAction(nameof(GetLessonById), new { id = ((LessonEntity)result.Data!).Id }, result.Data);
     }
 
     [HttpPut("lessons/{id}")]
+    [Authorize(Roles = "admin")]
     [ProducesResponseType(204)]
     [ProducesResponseType(404)]
     [ProducesResponseType(409)]
-    public async Task<IActionResult> UpdateLesson(Guid id, [FromBody] UpdateLessonRequest request, CancellationToken cancellationToken)
+    [ProducesResponseType(401)]
+    public async Task<IActionResult> UpdateLesson(Guid id, [FromBody] CreateLessonRequest request, CancellationToken cancellationToken)
     {
-        var lesson = await _db.Lessons.FindAsync(new object[] { id }, cancellationToken);
-        if (lesson == null) return NotFound(new { message = "Занятие не найдено" });
-
-        var conflictRequest = new CheckConflictRequest(
-            LessonId: id,
-            request.GroupId, request.TeacherId, request.RoomId,
-            request.Date, request.StartTime, request.EndTime);
-
-        var conflictResult = await _conflictCheckService.CheckAsync(conflictRequest, cancellationToken);
-        if (!conflictResult.Success)
-            return Conflict(new { message = "Невозможно перенести занятие: обнаружен конфликт", conflicts = conflictResult.Conflicts });
-
-        lesson.GroupId = request.GroupId;
-        lesson.TeacherId = request.TeacherId;
-        lesson.DisciplineId = request.DisciplineId;
-        lesson.RoomId = request.RoomId;
-        lesson.Date = request.Date;
-        lesson.StartTime = request.StartTime;
-        lesson.EndTime = request.EndTime;
-        lesson.LessonType = request.LessonType;
-
-        if (lesson.Status == "Cancelled") lesson.Status = "Draft";
-
-        await _db.SaveChangesAsync(cancellationToken);
+        var result = await _lessonService.UpdateLessonAsync(id, request, cancellationToken);
+        if (!result.Success)
+        {
+            var statusCode = result.ErrorCode?.Contains("CONFLICT") == true ? 409 : 404;
+            return StatusCode(statusCode, new { message = result.Message, errorCode = result.ErrorCode });
+        }
         return NoContent();
     }
 
     [HttpPost("lessons/{id}/publish")]
+    [Authorize(Roles = "admin")]
     [ProducesResponseType(204)]
     [ProducesResponseType(404)]
+    [ProducesResponseType(401)]
     public async Task<IActionResult> PublishLesson(Guid id, CancellationToken cancellationToken)
     {
-        var lesson = await _db.Lessons.FindAsync(new object[] { id }, cancellationToken);
-        if (lesson == null) return NotFound(new { message = "Занятие не найдено" });
-        lesson.Status = "Published";
-        await _db.SaveChangesAsync(cancellationToken);
+        var result = await _lessonService.PublishLessonAsync(id, cancellationToken);
+        if (!result.Success)
+            return NotFound(new { message = result.Message, errorCode = result.ErrorCode });
         return NoContent();
     }
 
     [HttpDelete("lessons/{id}")]
+    [Authorize(Roles = "admin")]
     [ProducesResponseType(204)]
     [ProducesResponseType(404)]
+    [ProducesResponseType(401)]
     public async Task<IActionResult> CancelLesson(Guid id, CancellationToken cancellationToken)
     {
-        var lesson = await _db.Lessons.FindAsync(new object[] { id }, cancellationToken);
-        if (lesson == null) return NotFound(new { message = "Занятие не найдено" });
-        lesson.Status = "Cancelled";
-        await _db.SaveChangesAsync(cancellationToken);
+        var result = await _lessonService.CancelLessonAsync(id, cancellationToken);
+        if (!result.Success)
+            return NotFound(new { message = result.Message, errorCode = result.ErrorCode });
         return NoContent();
     }
 }
-
-// DTO для обновления (переноса) занятия
-public record UpdateLessonRequest(
-    Guid GroupId, Guid TeacherId, Guid DisciplineId, Guid RoomId,
-    DateOnly Date, TimeOnly StartTime, TimeOnly EndTime, string LessonType);
