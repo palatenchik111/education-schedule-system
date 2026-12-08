@@ -1,39 +1,28 @@
-# Build results
-[Dd]ebug/
-[Rr]elease/
-x64/
-x86/
-[Ww][Ii][Nn]32/
-[Aa][Rr][Mm]/
-[Aa][Rr][Mm]64/
-bld/
-[Bb]in/
-[Oo]bj/
-[Ll]og/
-[Ll]ogs/
+# Переменные окружения с секретами
+.env
+.env.local
+.env.*.local
 
-# Visual Studio / Rider / VS Code cache
+# Файлы сборки
+bin/
+obj/
+out/
+
+# IDE
 .vs/
-.idea/
-*.suo
-*.user
-*.userosscache
-*.sln.docstates
 .vscode/
-
-# User-specific files
-*.rsuser
-*.suo
 *.user
-*.userosscache
-*.sln.docstates
+*.suo
+*.cache
 
-# Secrets and local configurations (SECURITY)
-appsettings.Local.json
-appsettings.Development.json
-*.pfx
-*.pem
-secrets.json"mock_secret.txt" 
-"*.db" 
-"*.db-shm" 
-"*.db-wal" 
+# OS
+.DS_Store
+Thumbs.db
+
+# Логи
+*.log
+logs/
+
+# Тестовые результаты
+TestResults/
+coverage/
