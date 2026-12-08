@@ -6,9 +6,21 @@ using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
 
+// Подключение к PostgreSQL через конфигурацию
+var connectionString = builder.Configuration.GetConnectionString("DefaultConnection");
+if (string.IsNullOrEmpty(connectionString))
+{
+    throw new InvalidOperationException(
+        "Строка подключения 'DefaultConnection' не задана в конфигурации. " +
+        "Проверьте appsettings.json или переменную окружения ConnectionStrings__DefaultConnection.");
+}
+
 builder.Services.AddDbContext<ApplicationDbContext>(options =>
-    options.UseSqlite(builder.Configuration.GetConnectionString("DefaultConnection")
-                      ?? "Data Source=schedule.db"));
+    options.UseNpgsql(connectionString, npgsqlOptions =>
+    {
+        npgsqlOptions.MigrationsAssembly(typeof(ApplicationDbContext).Assembly.FullName);
+        npgsqlOptions.CommandTimeout(30);
+    }));
 
 builder.Services.AddScoped<DbContext>(sp => sp.GetRequiredService<ApplicationDbContext>());
 builder.Services.AddScoped<IConflictCheckService, ConflictCheckService>();
@@ -22,7 +34,7 @@ builder.Services.AddSwaggerGen(c =>
     {
         Title = "Электронное расписание API",
         Version = "v1",
-        Description = "API для управления расписанием"
+        Description = "API для управления расписанием образовательной организации"
     });
     var xmlFile = $"{System.Reflection.Assembly.GetExecutingAssembly().GetName().Name}.xml";
     var xmlPath = Path.Combine(AppContext.BaseDirectory, xmlFile);
@@ -31,13 +43,43 @@ builder.Services.AddSwaggerGen(c =>
 
 var app = builder.Build();
 
+// Применение миграций при запуске
 using (var scope = app.Services.CreateScope())
 {
     var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
-    db.Database.EnsureCreated();
-    await DbSeeder.SeedAsync(db);
+
+    try
+    {
+        // Применяем все ожидающие миграции
+        db.Database.Migrate();
+        app.Logger.LogInformation("Миграции базы данных успешно применены");
+    }
+    catch (Exception ex)
+    {
+        app.Logger.LogError(ex, "Ошибка при применении миграций базы данных");
+        throw;
+    }
+
+    var seedEnabled = builder.Configuration.GetValue<bool>("SeedData:Enabled");
+    if (seedEnabled)
+    {
+        try
+        {
+            await DbSeeder.SeedAsync(db);
+            app.Logger.LogInformation("Демонстрационные данные загружены");
+        }
+        catch (Exception ex)
+        {
+            app.Logger.LogWarning(ex, "Не удалось загрузить демонстрационные данные");
+        }
+    }
+    else
+    {
+        app.Logger.LogInformation("Загрузка демонстрационных данных отключена в конфигурации");
+    }
 }
 
+// Middleware
 app.UseSwagger();
 app.UseSwaggerUI(c =>
 {
