@@ -2,175 +2,240 @@
 <html lang="ru">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Электронное расписание</title>
+    <title>Просмотр расписания</title>
     <style>
-        * { box-sizing: border-box; margin: 0; padding: 0; }
-        body { font-family: 'Segoe UI', Tahoma, sans-serif; background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); min-height: 100vh; padding: 30px 20px; color: #2c3e50; }
-        .container { max-width: 1200px; margin: 0 auto; }
-        header { text-align: center; color: white; margin-bottom: 30px; }
-        header h1 { font-size: 32px; margin-bottom: 8px; }
-        .card { background: white; border-radius: 12px; box-shadow: 0 8px 30px rgba(0,0,0,0.15); padding: 24px; margin-bottom: 20px; }
-        .filters { display: flex; gap: 14px; flex-wrap: wrap; align-items: flex-end; }
-        .field { display: flex; flex-direction: column; gap: 6px; }
-        .field label { font-size: 13px; font-weight: 600; color: #7f8c8d; }
-        select, input[type="date"] { padding: 10px 12px; border: 1px solid #dfe6e9; border-radius: 8px; font-size: 14px; min-width: 180px; font-family: inherit; background: white; }
-        .btn { padding: 10px 22px; border: none; border-radius: 8px; font-size: 14px; font-weight: 600; cursor: pointer; font-family: inherit; }
-        .btn-primary { background: #667eea; color: white; }
-        .btn-primary:hover { background: #5568d3; }
-        .btn-secondary { background: #ecf0f1; color: #2c3e50; }
-        table { width: 100%; border-collapse: collapse; margin-top: 8px; }
-        th { background: #f8f9fa; padding: 14px 12px; text-align: left; font-size: 12px; text-transform: uppercase; color: #7f8c8d; border-bottom: 2px solid #ecf0f1; }
-        td { padding: 14px 12px; border-bottom: 1px solid #f1f2f6; font-size: 14px; }
-        .badge { display: inline-block; padding: 4px 10px; border-radius: 20px; font-size: 11px; font-weight: 700; }
-        .badge-published { background: #d5f4e6; color: #27ae60; }
-        .badge-draft { background: #fef5e7; color: #f39c12; }
-        .badge-cancelled { background: #fadbd8; color: #c0392b; }
-        .badge-type { background: #e8eaf6; color: #5c6bc0; }
-        .time { font-weight: 600; color: #667eea; white-space: nowrap; }
-        .day-header td { background: #f8f9fa; font-weight: 700; color: #2c3e50; font-size: 13px; text-transform: uppercase; }
-        .empty { text-align: center; padding: 40px; color: #95a5a6; }
-        .toolbar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; }
-        .link { color: #667eea; text-decoration: none; font-weight: 600; font-size: 14px; }
-        .cancelled-row td { opacity: 0.6; text-decoration: line-through; }
-        .cancelled-row .badge { text-decoration: none; }
+        body { font-family: Arial, sans-serif; max-width: 900px; margin: 20px auto; padding: 20px; }
+        .hidden { display: none; }
+        input, select, button { padding: 8px; margin: 5px 0; font-size: 14px; }
+        label { font-weight: bold; display: block; margin-top: 10px; color: #333; }
+        button { background: #28a745; color: white; border: none; cursor: pointer; }
+        button:hover { background: #218838; }
+        table { width: 100%; border-collapse: collapse; margin-top: 20px; }
+        th, td { border: 1px solid #ddd; padding: 8px; text-align: left; }
+        th { background-color: #f2f2f2; cursor: pointer; }
+        th:hover { background-color: #e0e0e0; }
+        .status-Published { color: green; font-weight: bold; }
+        .status-Cancelled { color: red; text-decoration: line-through; }
+        .status-Draft { color: gray; }
+        .sort-indicator { font-size: 10px; margin-left: 5px; }
+        .login-container { max-width: 400px; margin: 50px auto; padding: 30px; border: 1px solid #ddd; border-radius: 8px; }
+        .filters { display: flex; gap: 10px; flex-wrap: wrap; margin: 20px 0; }
+        .filters > * { flex: 1; min-width: 150px; }
     </style>
 </head>
 <body>
-<div class="container">
-    <header>
-        <h1>📅 Электронное расписание</h1>
-        <p>Информационная система образовательной организации</p>
-    </header>
-
-    <div class="card">
-        <div class="filters">
-            <div class="field">
-                <label for="groupFilter">Учебная группа</label>
-                <select id="groupFilter"><option value="">Все группы</option></select>
-            </div>
-            <div class="field">
-                <label for="teacherFilter">Преподаватель</label>
-                <select id="teacherFilter"><option value="">Все преподаватели</option></select>
-            </div>
-            <div class="field">
-                <label for="disciplineFilter">Дисциплина</label>
-                <select id="disciplineFilter"><option value="">Все дисциплины</option></select>
-            </div>
-            <div class="field">
-                <label for="dateFilter">Дата</label>
-                <input type="date" id="dateFilter">
-            </div>
-            <button class="btn btn-primary" onclick="loadSchedule()">Применить</button>
-            <button class="btn btn-secondary" onclick="resetFilters()">Сбросить</button>
-        </div>
+    <h2>Электронное расписание</h2>
+    
+    <div id="loginForm" class="login-container">
+        <h3>Вход в систему</h3>
+        <label>Логин</label>
+        <input type="text" id="login" placeholder="Введите логин">
+        <label>Пароль</label>
+        <input type="password" id="password" placeholder="Введите пароль">
+        <button onclick="doLogin()">Войти</button>
+        <p id="loginError" style="color:red;"></p>
     </div>
 
-    <div class="card">
-        <div class="toolbar">
-            <h2>Расписание занятий</h2>
-            <a class="link" href="/swagger" target="_blank">API документация</a>
+    <div id="userPanel" class="hidden">
+        <h2>Расписание занятий <button onclick="logout()" style="background:#dc3545; float:right;">Выйти</button></h2>
+        <p>Вы вошли как: <b id="currentUser"></b></p>
+        
+        <button onclick="loadLessons()" style="margin-bottom: 10px;">Загрузить расписание</button>
+        
+        <div class="filters">
+            <select id="filterGroup"><option value="">Все группы</option></select>
+            <select id="filterTeacher"><option value="">Все преподаватели</option></select>
+            <select id="filterDiscipline"><option value="">Все дисциплины</option></select>
+            <select id="filterRoom"><option value="">Все аудитории</option></select>
+            <select id="filterStatus">
+                <option value="">Все статусы</option>
+                <option value="Published">Опубликовано</option>
+                <option value="Cancelled">Отменено</option>
+            </select>
+            <input type="date" id="filterDate">
+            <button onclick="applyFilters()" style="width: auto;">Применить фильтры</button>
+            <button onclick="resetFilters()" style="width: auto; background: #6c757d;">Сбросить фильтры</button>
         </div>
-        <table>
+
+        <table id="lessonsTable">
             <thead>
-            <tr>
-                <th>Время</th><th>Группа</th><th>Дисциплина</th><th>Преподаватель</th><th>Аудитория</th><th>Тип</th><th>Статус</th>
-            </tr>
+                <tr>
+                    <th onclick="toggleSort('date')">Дата <span id="sort-date" class="sort-indicator"></span></th>
+                    <th onclick="toggleSort('time')">Время <span id="sort-time" class="sort-indicator"></span></th>
+                    <th onclick="toggleSort('group')">Группа <span id="sort-group" class="sort-indicator"></span></th>
+                    <th onclick="toggleSort('teacher')">Преподаватель <span id="sort-teacher" class="sort-indicator"></span></th>
+                    <th onclick="toggleSort('discipline')">Дисциплина <span id="sort-discipline" class="sort-indicator"></span></th>
+                    <th onclick="toggleSort('room')">Аудитория <span id="sort-room" class="sort-indicator"></span></th>
+                    <th onclick="toggleSort('status')">Статус <span id="sort-status" class="sort-indicator"></span></th>
+                </tr>
             </thead>
-            <tbody id="tableBody"><tr><td colspan="7" class="empty">Загрузка данных...</td></tr></tbody>
+            <tbody></tbody>
         </table>
     </div>
-</div>
 
-<script>
-    const dayNames = ['Воскресенье', 'Понедельник', 'Вторник', 'Среда', 'Четверг', 'Пятница', 'Суббота'];
-    const statusLabels = { Published: 'Опубликовано', Draft: 'Черновик', Cancelled: 'Отменено' };
-    const statusClasses = { Published: 'badge-published', Draft: 'badge-draft', Cancelled: 'badge-cancelled' };
+    <script>
+        let allLessons = [];
+        let currentSort = { field: null, direction: null };
 
-    async function loadReferences() {
-        const [groups, teachers, disciplines] = await Promise.all([
-            fetch('/api/groups').then(r => r.json()),
-            fetch('/api/teachers').then(r => r.json()),
-            fetch('/api/disciplines').then(r => r.json()) // <-- Загружаем дисциплины
-        ]);
-
-        const groupSelect = document.getElementById('groupFilter');
-        groups.forEach(g => groupSelect.add(new Option(g.name, g.id)));
-
-        const teacherSelect = document.getElementById('teacherFilter');
-        teachers.forEach(t => teacherSelect.add(new Option(t.fullName, t.id)));
-
-        const disciplineSelect = document.getElementById('disciplineFilter');
-        disciplines.forEach(d => disciplineSelect.add(new Option(d.name, d.id))); // <-- Добавляем в фильтр
-    }
-
-    async function loadSchedule() {
-        const params = new URLSearchParams();
-        const groupId = document.getElementById('groupFilter').value;
-        const teacherId = document.getElementById('teacherFilter').value;
-        const disciplineId = document.getElementById('disciplineFilter').value;
-        const date = document.getElementById('dateFilter').value;
-
-        if (groupId) params.append('groupId', groupId);
-        if (teacherId) params.append('teacherId', teacherId);
-        if (disciplineId) params.append('disciplineId', disciplineId); // <-- Отправляем на сервер
-        if (date) params.append('date', date);
-
-        const response = await fetch('/api/schedule?' + params.toString());
-        const lessons = await response.json();
-        renderTable(lessons);
-    }
-
-    function renderTable(lessons) {
-        const tbody = document.getElementById('tableBody');
-        if (lessons.length === 0) {
-            tbody.innerHTML = '<tr><td colspan="7" class="empty">Занятия не найдены</td></tr>';
-            return;
+        async function doLogin() {
+            const login = document.getElementById('login').value;
+            const password = document.getElementById('password').value;
+            const res = await fetch('/api/auth/login', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ login, password })
+            });
+            const data = await res.json();
+            if (res.ok) {
+                document.getElementById('loginForm').classList.add('hidden');
+                document.getElementById('userPanel').classList.remove('hidden');
+                document.getElementById('currentUser').textContent = data.login;
+                await loadFilterOptions();
+                loadLessons();
+            } else {
+                document.getElementById('loginError').textContent = 'Неправильный пароль или имя пользователя';
+            }
         }
 
-        let html = '';
-        let currentDate = '';
+        function logout() {
+            document.getElementById('loginForm').classList.remove('hidden');
+            document.getElementById('userPanel').classList.add('hidden');
+            document.getElementById('login').value = '';
+            document.getElementById('password').value = '';
+            document.getElementById('loginError').textContent = '';
+        }
 
-        lessons.forEach(lesson => {
-            if (lesson.date !== currentDate) {
-                currentDate = lesson.date;
-                const dayName = dayNames[new Date(lesson.date).getDay()];
-                html += '<tr class="day-header"><td colspan="7">' + formatDate(lesson.date) + ' — ' + dayName + '</td></tr>';
+        async function loadFilterOptions() {
+            try {
+                const [groups, teachers, disciplines, rooms] = await Promise.all([
+                    fetch('/api/groups').then(r => r.json()),
+                    fetch('/api/teachers').then(r => r.json()),
+                    fetch('/api/disciplines').then(r => r.json()),
+                    fetch('/api/rooms').then(r => r.json())
+                ]);
+                fillFilterSelect('filterGroup', groups, 'name', 'Все группы');
+                fillFilterSelect('filterTeacher', teachers, 'fullName', 'Все преподаватели');
+                fillFilterSelect('filterDiscipline', disciplines, 'name', 'Все дисциплины');
+                fillFilterSelect('filterRoom', rooms, 'number', 'Все аудитории');
+            } catch (e) {
+                console.error('Ошибка загрузки фильтров:', e);
+            }
+        }
+
+        function fillFilterSelect(selectId, items, nameField, label) {
+            const select = document.getElementById(selectId);
+            select.innerHTML = '<option value="">' + label + '</option>';
+            items.forEach(item => {
+                const opt = document.createElement('option');
+                opt.value = item[nameField];
+                opt.textContent = item[nameField];
+                select.appendChild(opt);
+            });
+        }
+
+        async function loadLessons() {
+            const res = await fetch('/api/schedule?onlyPublished=false');
+            allLessons = await res.json();
+            renderLessons();
+        }
+
+        function applyFilters() {
+            renderLessons();
+        }
+
+        function resetFilters() {
+            document.getElementById('filterGroup').value = '';
+            document.getElementById('filterTeacher').value = '';
+            document.getElementById('filterDiscipline').value = '';
+            document.getElementById('filterRoom').value = '';
+            document.getElementById('filterStatus').value = '';
+            document.getElementById('filterDate').value = '';
+            renderLessons();
+        }
+
+        function toggleSort(field) {
+            if (currentSort.field === field) {
+                if (currentSort.direction === 'asc') currentSort.direction = 'desc';
+                else if (currentSort.direction === 'desc') {
+                    currentSort.field = null;
+                    currentSort.direction = null;
+                }
+            } else {
+                currentSort.field = field;
+                currentSort.direction = 'asc';
+            }
+            updateSortIndicators();
+            renderLessons();
+        }
+
+        function updateSortIndicators() {
+            const fields = ['date', 'time', 'group', 'teacher', 'discipline', 'room', 'status'];
+            fields.forEach(f => {
+                const el = document.getElementById('sort-' + f);
+                if (el) el.textContent = '';
+            });
+            if (currentSort.field) {
+                const el = document.getElementById('sort-' + currentSort.field);
+                if (el) el.textContent = currentSort.direction === 'asc' ? '▲' : '▼';
+            }
+        }
+
+        function getSortValue(lesson, field) {
+            switch (field) {
+                case 'date': return lesson.date;
+                case 'time': return lesson.startTime;
+                case 'group': return lesson.groupName;
+                case 'teacher': return lesson.teacherName;
+                case 'discipline': return lesson.disciplineName;
+                case 'room': return lesson.roomNumber;
+                case 'status': return lesson.status;
+                default: return '';
+            }
+        }
+
+        function renderLessons() {
+            let filtered = [...allLessons];
+            
+            const groupFilter = document.getElementById('filterGroup').value;
+            const teacherFilter = document.getElementById('filterTeacher').value;
+            const disciplineFilter = document.getElementById('filterDiscipline').value;
+            const roomFilter = document.getElementById('filterRoom').value;
+            const statusFilter = document.getElementById('filterStatus').value;
+            const dateFilter = document.getElementById('filterDate').value;
+            
+            if (groupFilter) filtered = filtered.filter(l => l.groupName === groupFilter);
+            if (teacherFilter) filtered = filtered.filter(l => l.teacherName === teacherFilter);
+            if (disciplineFilter) filtered = filtered.filter(l => l.disciplineName === disciplineFilter);
+            if (roomFilter) filtered = filtered.filter(l => l.roomNumber === roomFilter);
+            if (statusFilter) filtered = filtered.filter(l => l.status === statusFilter);
+            if (dateFilter) filtered = filtered.filter(l => l.date === dateFilter);
+            
+            let sorted = filtered;
+            if (currentSort.field) {
+                sorted.sort((a, b) => {
+                    const va = getSortValue(a, currentSort.field);
+                    const vb = getSortValue(b, currentSort.field);
+                    const cmp = va.localeCompare(vb);
+                    return cmp * (currentSort.direction === 'asc' ? 1 : -1);
+                });
             }
 
-            const rowClass = lesson.status === 'Cancelled' ? 'cancelled-row' : '';
-            html += '<tr class="' + rowClass + '">' +
-                '<td class="time">' + shortTime(lesson.startTime) + ' – ' + shortTime(lesson.endTime) + '</td>' +
-                '<td><strong>' + lesson.groupName + '</strong></td>' +
-                '<td>' + lesson.disciplineName + '</td>' +
-                '<td>' + lesson.teacherName + '</td>' +
-                '<td>ауд. ' + lesson.roomNumber + '</td>' +
-                '<td><span class="badge badge-type">' + lesson.lessonType + '</span></td>' +
-                '<td><span class="badge ' + statusClasses[lesson.status] + '">' + statusLabels[lesson.status] + '</span></td>' +
-                '</tr>';
-        });
-        tbody.innerHTML = html;
-    }
-
-    function formatDate(value) {
-        const parts = value.split('-');
-        return parts[2] + '.' + parts[1] + '.' + parts[0];
-    }
-
-    function shortTime(value) { return value.substring(0, 5); }
-
-    function resetFilters() {
-        document.getElementById('groupFilter').value = '';
-        document.getElementById('teacherFilter').value = '';
-        document.getElementById('disciplineFilter').value = '';
-        document.getElementById('dateFilter').value = '';
-        loadSchedule();
-    }
-
-    (async function init() {
-        await loadReferences();
-        await loadSchedule();
-    })();
-</script>
+            const tbody = document.querySelector('#lessonsTable tbody');
+            tbody.innerHTML = '';
+            sorted.forEach(l => {
+                const tr = document.createElement('tr');
+                tr.innerHTML = `
+                    <td>${l.date}</td>
+                    <td>${l.startTime} - ${l.endTime}</td>
+                    <td>${l.groupName}</td>
+                    <td>${l.teacherName}</td>
+                    <td>${l.disciplineName}</td>
+                    <td>${l.roomNumber}</td>
+                    <td class="status-${l.status}">${l.status}</td>
+                `;
+                tbody.appendChild(tr);
+            });
+        }
+    </script>
 </body>
 </html>
