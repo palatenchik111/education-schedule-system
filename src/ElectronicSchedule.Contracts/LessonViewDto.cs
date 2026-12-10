@@ -1,8 +1,7 @@
-namespace ElectronicSchedule.Api.Models;
+namespace ElectronicSchedule.Contracts;
 
 /// <summary>
-/// Представление занятия для отображения в интерфейсе.
-/// Содержит названия справочных сущностей вместо идентификаторов.
+/// DTO для отображения занятия в списке расписания.
 /// </summary>
 public record LessonViewDto(
     Guid Id,
