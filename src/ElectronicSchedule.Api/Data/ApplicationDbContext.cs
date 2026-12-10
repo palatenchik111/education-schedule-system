@@ -15,10 +15,19 @@ public class ApplicationDbContext : DbContext
     public DbSet<TeacherEntity> Teachers { get; set; }
     public DbSet<RoomEntity> Rooms { get; set; }
     public DbSet<DisciplineEntity> Disciplines { get; set; }
+    public DbSet<LessonHistoryEntity> LessonHistories { get; set; }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
+
+        modelBuilder.Entity<LessonHistoryEntity>(entity =>
+        {
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.ActionType).IsRequired().HasMaxLength(50);
+            entity.HasIndex(e => e.LessonId);
+            entity.HasIndex(e => e.ChangedAt);
+        });
 
         modelBuilder.Entity<GroupEntity>(entity =>
         {

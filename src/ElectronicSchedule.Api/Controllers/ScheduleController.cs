@@ -1,5 +1,4 @@
 using ElectronicSchedule.Api.Data;
-using ElectronicSchedule.Api.Models;
 using ElectronicSchedule.Contracts;
 using ElectronicSchedule.Schedule;
 using Microsoft.AspNetCore.Authorization;
