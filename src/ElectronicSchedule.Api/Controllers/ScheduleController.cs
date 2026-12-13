@@ -147,4 +147,22 @@ public class ScheduleController : ControllerBase
         var result = await _conflictCheckService.CheckConflictsAsync(request);
         return Ok(result);
     }
+
+    [HttpGet("lessons/{id}/history")]
+    [AllowAnonymous]
+    [ProducesResponseType(typeof(IEnumerable<LessonHistoryEntity>), 200)]
+    [ProducesResponseType(404)]
+    public async Task<IActionResult> GetLessonHistory(Guid id, CancellationToken cancellationToken)
+    {
+        var lesson = await _db.Lessons.FindAsync(new object[] { id }, cancellationToken);
+        if (lesson == null)
+            return NotFound(new { message = "Занятие не найдено" });
+
+        var history = await _db.LessonHistories
+            .Where(h => h.LessonId == id)
+            .OrderByDescending(h => h.ChangedAt)
+            .ToListAsync(cancellationToken);
+
+        return Ok(history);
+    }
 }

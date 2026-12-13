@@ -4,8 +4,11 @@ using ElectronicSchedule.Conflicts;
 using ElectronicSchedule.Contracts;
 using ElectronicSchedule.Reference;
 using ElectronicSchedule.Schedule;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
+using Microsoft.IdentityModel.Tokens;
+using System.Text;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -24,6 +27,22 @@ builder.Services.AddScoped<DbContext>(sp => sp.GetRequiredService<ApplicationDbC
 builder.Services.AddScoped<IConflictCheckService, ConflictCheckService>();
 builder.Services.AddScoped<IReferenceDataService, ReferenceService>();
 builder.Services.AddScoped<LessonService>();
+
+builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
+    .AddJwtBearer(options =>
+    {
+        options.TokenValidationParameters = new TokenValidationParameters
+        {
+            ValidateIssuer = false,
+            ValidateAudience = false,
+            ValidateLifetime = true,
+            ValidateIssuerSigningKey = true,
+            IssuerSigningKey = new SymmetricSecurityKey(
+                Encoding.UTF8.GetBytes("SuperSecretKeyForEducationProject2026"))
+        };
+    });
+
+builder.Services.AddAuthorization();
 
 builder.Services.AddControllers();
 builder.Services.AddEndpointsApiExplorer();
@@ -58,6 +77,8 @@ app.UseSwaggerUI(c =>
 
 app.UseDefaultFiles();
 app.UseStaticFiles();
+app.UseAuthentication();
+app.UseAuthorization();
 app.MapControllers();
 
 System.Console.WriteLine("Приложение запущено: http://localhost:5000");

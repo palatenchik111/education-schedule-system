@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <title>Админ-панель</title>
     <style>
-        body { font-family: Arial, sans-serif; max-width: 900px; margin: 20px auto; padding: 20px; }
+        body { font-family: Arial, sans-serif; max-width: 1000px; margin: 20px auto; padding: 20px; }
         .hidden { display: none; }
         input, select, button { padding: 8px; margin: 5px 0; width: 100%; box-sizing: border-box; font-size: 14px; }
         label { font-weight: bold; display: block; margin-top: 10px; color: #333; }
@@ -20,11 +20,26 @@
         .login-container { max-width: 400px; margin: 50px auto; padding: 30px; border: 1px solid #ddd; border-radius: 8px; }
         .filters { display: flex; gap: 10px; flex-wrap: wrap; margin: 20px 0; }
         .filters > * { flex: 1; min-width: 150px; }
+        .form-card { border: 1px solid #ddd; border-radius: 8px; padding: 20px; margin: 20px 0; background: #fafafa; }
+        .btn-edit { background: #17a2b8; width: auto; padding: 4px 10px; font-size: 12px; }
+        .btn-edit:hover { background: #138496; }
+        .btn-history { background: #6c757d; width: auto; padding: 4px 10px; font-size: 12px; }
+        .btn-history:hover { background: #565e64; }
+        .btn-publish { background: #28a745; width: auto; padding: 4px 10px; font-size: 12px; }
+        .btn-cancel { background: #dc3545; width: auto; padding: 4px 10px; font-size: 12px; }
+        .btn-secondary { background: #6c757d; width: auto; }
+        .history-card { border: 1px solid #ccc; border-radius: 8px; padding: 20px; margin: 20px 0; background: #f8f9fa; }
+        .history-table th, .history-table td { font-size: 13px; }
+        .badge { padding: 2px 6px; border-radius: 4px; font-size: 12px; color: white; }
+        .badge-Created { background: #007bff; }
+        .badge-Updated { background: #17a2b8; }
+        .badge-Published { background: #28a745; }
+        .badge-Cancelled { background: #dc3545; }
     </style>
 </head>
 <body>
     <h2>Админ-панель</h2>
-    
+
     <div id="loginForm" class="login-container">
         <h3>Вход в систему</h3>
         <label>Логин</label>
@@ -38,34 +53,37 @@
     <div id="adminPanel" class="hidden">
         <h2>Управление расписанием <button onclick="logout()" style="width:auto; float:right; background:#dc3545;">Выйти</button></h2>
         <p>Вы вошли как: <b id="currentUser"></b> (роль: администратор)</p>
-        
-        <h3>Создать занятие</h3>
-        <label>Группа</label>
-        <select id="groupId"><option value="">-- Выберите группу --</option></select>
-        <label>Преподаватель</label>
-        <select id="teacherId"><option value="">-- Выберите преподавателя --</option></select>
-        <label>Дисциплина</label>
-        <select id="disciplineId"><option value="">-- Выберите дисциплину --</option></select>
-        <label>Аудитория</label>
-        <select id="roomId"><option value="">-- Выберите аудиторию --</option></select>
-        <label>Дата занятия</label>
-        <input type="date" id="date">
-        <label>Время начала</label>
-        <input type="time" id="startTime">
-        <label>Время окончания</label>
-        <input type="time" id="endTime">
-        <label>Тип занятия</label>
-        <select id="lessonType">
-            <option value="Лекция">Лекция</option>
-            <option value="Практика">Практика</option>
-            <option value="Лабораторная">Лабораторная</option>
-        </select>
-        <button onclick="createLesson()">Создать занятие</button>
-        <p id="createMsg"></p>
+
+        <div class="form-card">
+            <h3 id="formTitle">Создать занятие</h3>
+            <label>Группа</label>
+            <select id="groupId"><option value="">-- Выберите группу --</option></select>
+            <label>Преподаватель</label>
+            <select id="teacherId"><option value="">-- Выберите преподавателя --</option></select>
+            <label>Дисциплина</label>
+            <select id="disciplineId"><option value="">-- Выберите дисциплину --</option></select>
+            <label>Аудитория</label>
+            <select id="roomId"><option value="">-- Выберите аудиторию --</option></select>
+            <label>Дата занятия</label>
+            <input type="date" id="date">
+            <label>Время начала</label>
+            <input type="time" id="startTime">
+            <label>Время окончания</label>
+            <input type="time" id="endTime">
+            <label>Тип занятия</label>
+            <select id="lessonType">
+                <option value="Лекция">Лекция</option>
+                <option value="Практика">Практика</option>
+                <option value="Лабораторная">Лабораторная</option>
+            </select>
+            <button id="saveBtn" onclick="saveLesson()">Создать занятие</button>
+            <button id="cancelEditBtn" class="btn-secondary hidden" onclick="cancelEdit()">Отменить редактирование</button>
+            <p id="createMsg"></p>
+        </div>
 
         <h3>Список занятий</h3>
         <button onclick="loadLessons()" style="width: auto; margin-bottom: 10px;">Обновить список</button>
-        
+
         <div class="filters">
             <select id="filterGroup"><option value="">Все группы</option></select>
             <select id="filterTeacher"><option value="">Все преподаватели</option></select>
@@ -97,12 +115,41 @@
             </thead>
             <tbody></tbody>
         </table>
+
+        <div id="historySection" class="history-card hidden">
+            <h3 id="historyTitle">История изменений</h3>
+            <button onclick="closeHistory()" class="btn-secondary" style="width:auto;">Закрыть</button>
+            <table class="history-table">
+                <thead>
+                    <tr>
+                        <th>Действие</th>
+                        <th>Статус</th>
+                        <th>Изменения</th>
+                        <th>Дата изменения</th>
+                    </tr>
+                </thead>
+                <tbody id="historyBody"></tbody>
+            </table>
+        </div>
     </div>
 
     <script>
         let currentUser = null;
+        let authToken = null;
         let allLessons = [];
         let currentSort = { field: null, direction: null };
+        let editingLessonId = null;
+        let loadedGroups = [];
+        let loadedTeachers = [];
+        let loadedDisciplines = [];
+        let loadedRooms = [];
+
+        function authHeaders() {
+            return {
+                'Content-Type': 'application/json',
+                'Authorization': 'Bearer ' + authToken
+            };
+        }
 
         async function doLogin() {
             const login = document.getElementById('login').value;
@@ -113,9 +160,10 @@
                 body: JSON.stringify({ login, password })
             });
             const data = await res.json();
-            
+
             if (res.ok && data.role === 'admin') {
                 currentUser = data.login;
+                authToken = data.token;
                 document.getElementById('loginForm').classList.add('hidden');
                 document.getElementById('adminPanel').classList.remove('hidden');
                 document.getElementById('currentUser').textContent = currentUser;
@@ -128,6 +176,8 @@
 
         function logout() {
             currentUser = null;
+            authToken = null;
+            editingLessonId = null;
             document.getElementById('loginForm').classList.remove('hidden');
             document.getElementById('adminPanel').classList.add('hidden');
             document.getElementById('login').value = '';
@@ -143,11 +193,16 @@
                     fetch('/api/disciplines').then(r => r.json()),
                     fetch('/api/rooms').then(r => r.json())
                 ]);
-                fillSelect('groupId', groups, 'name');
-                fillSelect('teacherId', teachers, 'fullName');
-                fillSelect('disciplineId', disciplines, 'name');
-                fillSelect('roomId', rooms, 'number');
-                
+                loadedGroups = groups;
+                loadedTeachers = teachers;
+                loadedDisciplines = disciplines;
+                loadedRooms = rooms;
+
+                fillSelect('groupId', groups, 'id', 'name');
+                fillSelect('teacherId', teachers, 'id', 'fullName');
+                fillSelect('disciplineId', disciplines, 'id', 'name');
+                fillSelect('roomId', rooms, 'id', 'number');
+
                 fillFilterSelect('filterGroup', groups, 'name', 'Все группы');
                 fillFilterSelect('filterTeacher', teachers, 'fullName', 'Все преподаватели');
                 fillFilterSelect('filterDiscipline', disciplines, 'name', 'Все дисциплины');
@@ -157,12 +212,12 @@
             }
         }
 
-        function fillSelect(selectId, items, nameField) {
+        function fillSelect(selectId, items, valueField, nameField) {
             const select = document.getElementById(selectId);
             select.innerHTML = '<option value="">-- Выберите --</option>';
             items.forEach(item => {
                 const opt = document.createElement('option');
-                opt.value = item.id;
+                opt.value = item[valueField];
                 opt.textContent = item[nameField];
                 select.appendChild(opt);
             });
@@ -185,9 +240,7 @@
             renderLessons();
         }
 
-        function applyFilters() {
-            renderLessons();
-        }
+        function applyFilters() { renderLessons(); }
 
         function resetFilters() {
             document.getElementById('filterGroup').value = '';
@@ -202,10 +255,7 @@
         function toggleSort(field) {
             if (currentSort.field === field) {
                 if (currentSort.direction === 'asc') currentSort.direction = 'desc';
-                else if (currentSort.direction === 'desc') {
-                    currentSort.field = null;
-                    currentSort.direction = null;
-                }
+                else if (currentSort.direction === 'desc') { currentSort.field = null; currentSort.direction = null; }
             } else {
                 currentSort.field = field;
                 currentSort.direction = 'asc';
@@ -215,8 +265,7 @@
         }
 
         function updateSortIndicators() {
-            const fields = ['date', 'time', 'group', 'teacher', 'discipline', 'room', 'status'];
-            fields.forEach(f => {
+            ['date','time','group','teacher','discipline','room','status'].forEach(f => {
                 const el = document.getElementById('sort-' + f);
                 if (el) el.textContent = '';
             });
@@ -241,28 +290,26 @@
 
         function renderLessons() {
             let filtered = [...allLessons];
-            
             const groupFilter = document.getElementById('filterGroup').value;
             const teacherFilter = document.getElementById('filterTeacher').value;
             const disciplineFilter = document.getElementById('filterDiscipline').value;
             const roomFilter = document.getElementById('filterRoom').value;
             const statusFilter = document.getElementById('filterStatus').value;
             const dateFilter = document.getElementById('filterDate').value;
-            
+
             if (groupFilter) filtered = filtered.filter(l => l.groupName === groupFilter);
             if (teacherFilter) filtered = filtered.filter(l => l.teacherName === teacherFilter);
             if (disciplineFilter) filtered = filtered.filter(l => l.disciplineName === disciplineFilter);
             if (roomFilter) filtered = filtered.filter(l => l.roomNumber === roomFilter);
             if (statusFilter) filtered = filtered.filter(l => l.status === statusFilter);
             if (dateFilter) filtered = filtered.filter(l => l.date === dateFilter);
-            
+
             let sorted = filtered;
             if (currentSort.field) {
                 sorted.sort((a, b) => {
                     const va = getSortValue(a, currentSort.field);
                     const vb = getSortValue(b, currentSort.field);
-                    const cmp = va.localeCompare(vb);
-                    return cmp * (currentSort.direction === 'asc' ? 1 : -1);
+                    return va.localeCompare(vb) * (currentSort.direction === 'asc' ? 1 : -1);
                 });
             }
 
@@ -270,61 +317,46 @@
             tbody.innerHTML = '';
             sorted.forEach(l => {
                 const tr = document.createElement('tr');
-                
-                const tdDate = document.createElement('td');
-                tdDate.textContent = l.date;
-                tr.appendChild(tdDate);
-                
-                const tdTime = document.createElement('td');
-                tdTime.textContent = l.startTime + ' - ' + l.endTime;
-                tr.appendChild(tdTime);
-                
-                const tdGroup = document.createElement('td');
-                tdGroup.textContent = l.groupName;
-                tr.appendChild(tdGroup);
-                
-                const tdTeacher = document.createElement('td');
-                tdTeacher.textContent = l.teacherName;
-                tr.appendChild(tdTeacher);
-                
-                const tdDiscipline = document.createElement('td');
-                tdDiscipline.textContent = l.disciplineName;
-                tr.appendChild(tdDiscipline);
-                
-                const tdRoom = document.createElement('td');
-                tdRoom.textContent = l.roomNumber;
-                tr.appendChild(tdRoom);
-                
-                const tdStatus = document.createElement('td');
-                tdStatus.textContent = l.status;
-                tr.appendChild(tdStatus);
-                
+                addCell(tr, l.date);
+                addCell(tr, l.startTime + ' - ' + l.endTime);
+                addCell(tr, l.groupName);
+                addCell(tr, l.teacherName);
+                addCell(tr, l.disciplineName);
+                addCell(tr, l.roomNumber);
+                addCell(tr, l.status);
+
                 const tdActions = document.createElement('td');
                 if (l.status === 'Draft') {
-                    const btnPublish = document.createElement('button');
-                    btnPublish.textContent = 'Опубликовать';
-                    btnPublish.style.background = 'green';
-                    btnPublish.style.width = 'auto';
-                    btnPublish.onclick = () => publishLesson(l.id);
-                    tdActions.appendChild(btnPublish);
+                    appendBtn(tdActions, 'Опубликовать', 'btn-publish', () => publishLesson(l.id));
+                    appendBtn(tdActions, 'Редактировать', 'btn-edit', () => startEdit(l.id));
                 }
                 if (l.status !== 'Cancelled') {
-                    const btnCancel = document.createElement('button');
-                    btnCancel.textContent = 'Отменить';
-                    btnCancel.style.background = 'red';
-                    btnCancel.style.width = 'auto';
-                    btnCancel.onclick = () => cancelLesson(l.id);
-                    tdActions.appendChild(btnCancel);
+                    appendBtn(tdActions, 'Отменить', 'btn-cancel', () => cancelLesson(l.id));
                 }
+                appendBtn(tdActions, 'История', 'btn-history', () => showHistory(l.id));
                 tr.appendChild(tdActions);
-                
+
                 tbody.appendChild(tr);
             });
         }
 
-        async function createLesson() {
-            const msg = document.getElementById('createMsg');
-            const body = {
+        function addCell(tr, text) {
+            const td = document.createElement('td');
+            td.textContent = text;
+            tr.appendChild(td);
+        }
+
+        function appendBtn(parent, text, cls, handler) {
+            const btn = document.createElement('button');
+            btn.textContent = text;
+            btn.className = cls;
+            btn.onclick = handler;
+            parent.appendChild(btn);
+            parent.appendChild(document.createTextNode(' '));
+        }
+
+        function collectForm() {
+            return {
                 groupId: document.getElementById('groupId').value,
                 teacherId: document.getElementById('teacherId').value,
                 disciplineId: document.getElementById('disciplineId').value,
@@ -334,27 +366,48 @@
                 endTime: document.getElementById('endTime').value + ':00',
                 lessonType: document.getElementById('lessonType').value
             };
+        }
 
-            if (!body.groupId || !body.teacherId || !body.disciplineId || !body.roomId || !body.date || !body.startTime || !body.endTime) {
+        function validateForm(body) {
+            return body.groupId && body.teacherId && body.disciplineId && body.roomId &&
+                   body.date && body.startTime && body.endTime;
+        }
+
+        async function saveLesson() {
+            const msg = document.getElementById('createMsg');
+            const body = collectForm();
+
+            if (!validateForm(body)) {
                 msg.className = 'error';
                 msg.textContent = 'Заполните все поля';
                 return;
             }
 
             try {
-                const res = await fetch('/api/schedule/lessons', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
+                const url = editingLessonId ? '/api/schedule/lessons/' + editingLessonId : '/api/schedule/lessons';
+                const method = editingLessonId ? 'PUT' : 'POST';
+                const res = await fetch(url, {
+                    method: method,
+                    headers: authHeaders(),
                     body: JSON.stringify(body)
                 });
-                const data = await res.json();
+
+                if (res.status === 401) {
+                    msg.className = 'error';
+                    msg.textContent = 'Сессия истекла. Войдите заново.';
+                    logout();
+                    return;
+                }
+
+                const data = await res.json().catch(() => ({}));
                 if (res.ok) {
                     msg.className = 'success';
-                    msg.textContent = 'Занятие создано';
+                    msg.textContent = editingLessonId ? 'Занятие обновлено' : 'Занятие создано';
+                    cancelEdit();
                     await loadLessons();
                 } else {
                     msg.className = 'error';
-                    msg.textContent = data.message || 'Ошибка создания';
+                    msg.textContent = data.message || 'Ошибка сохранения';
                 }
             } catch (e) {
                 msg.className = 'error';
@@ -362,15 +415,130 @@
             }
         }
 
+        async function startEdit(id) {
+            const msg = document.getElementById('createMsg');
+            msg.textContent = '';
+            try {
+                const res = await fetch('/api/schedule/lessons/' + id);
+                if (!res.ok) { msg.className = 'error'; msg.textContent = 'Занятие не найдено'; return; }
+                const lesson = await res.json();
+
+                editingLessonId = id;
+                document.getElementById('formTitle').textContent = 'Редактирование занятия';
+                document.getElementById('saveBtn').textContent = 'Сохранить изменения';
+                document.getElementById('cancelEditBtn').classList.remove('hidden');
+
+                document.getElementById('groupId').value = lesson.groupId;
+                document.getElementById('teacherId').value = lesson.teacherId;
+                document.getElementById('disciplineId').value = lesson.disciplineId;
+                document.getElementById('roomId').value = lesson.roomId;
+                document.getElementById('date').value = lesson.date;
+                document.getElementById('startTime').value = (lesson.startTime || '').substring(0, 5);
+                document.getElementById('endTime').value = (lesson.endTime || '').substring(0, 5);
+                document.getElementById('lessonType').value = lesson.lessonType;
+
+                document.querySelector('.form-card').scrollIntoView({ behavior: 'smooth' });
+            } catch (e) {
+                msg.className = 'error';
+                msg.textContent = 'Ошибка загрузки занятия';
+            }
+        }
+
+        function cancelEdit() {
+            editingLessonId = null;
+            document.getElementById('formTitle').textContent = 'Создать занятие';
+            document.getElementById('saveBtn').textContent = 'Создать занятие';
+            document.getElementById('cancelEditBtn').classList.add('hidden');
+            document.getElementById('groupId').value = '';
+            document.getElementById('teacherId').value = '';
+            document.getElementById('disciplineId').value = '';
+            document.getElementById('roomId').value = '';
+            document.getElementById('date').value = '';
+            document.getElementById('startTime').value = '';
+            document.getElementById('endTime').value = '';
+            document.getElementById('lessonType').value = 'Лекция';
+            document.getElementById('createMsg').textContent = '';
+        }
+
         async function publishLesson(id) {
-            await fetch('/api/schedule/lessons/' + id + '/publish', { method: 'POST' });
+            const res = await fetch('/api/schedule/lessons/' + id + '/publish', { method: 'POST', headers: authHeaders() });
+            if (res.status === 401) { alert('Сессия истекла.'); logout(); return; }
             loadLessons();
         }
 
         async function cancelLesson(id) {
             if (!confirm('Отменить занятие?')) return;
-            await fetch('/api/schedule/lessons/' + id, { method: 'DELETE' });
+            const res = await fetch('/api/schedule/lessons/' + id, { method: 'DELETE', headers: authHeaders() });
+            if (res.status === 401) { alert('Сессия истекла.'); logout(); return; }
             loadLessons();
+        }
+
+        function nameById(list, id, field) {
+            const found = list.find(x => x.id === id);
+            return found ? found[field] : id;
+        }
+
+        async function showHistory(id) {
+            const section = document.getElementById('historySection');
+            const body = document.getElementById('historyBody');
+            const lesson = allLessons.find(l => l.id === id);
+            document.getElementById('historyTitle').textContent =
+                'История изменений: ' + (lesson ? lesson.groupName + ' / ' + lesson.disciplineName : id);
+
+            section.classList.remove('hidden');
+            body.innerHTML = '';
+
+            try {
+                const res = await fetch('/api/schedule/lessons/' + id + '/history');
+                const history = await res.json();
+
+                if (history.length === 0) {
+                    const tr = document.createElement('tr');
+                    addCell(tr, 'Записей нет');
+                    body.appendChild(tr);
+                    return;
+                }
+
+                history.forEach(h => {
+                    const tr = document.createElement('tr');
+
+                    const tdAction = document.createElement('td');
+                    const badge = document.createElement('span');
+                    badge.className = 'badge badge-' + h.actionType;
+                    badge.textContent = h.actionType;
+                    tdAction.appendChild(badge);
+                    tr.appendChild(tdAction);
+
+                    addCell(tr, (h.oldStatus || '-') + ' → ' + (h.newStatus || '-'));
+                    addCell(tr, formatChanges(h));
+                    addCell(tr, new Date(h.changedAt).toLocaleString('ru-RU'));
+                    body.appendChild(tr);
+                });
+            } catch (e) {
+                const tr = document.createElement('tr');
+                addCell(tr, 'Ошибка загрузки истории');
+                body.appendChild(tr);
+            }
+
+            section.scrollIntoView({ behavior: 'smooth' });
+        }
+
+        function formatChanges(h) {
+            const parts = [];
+            if (h.oldDate && h.newDate && h.oldDate !== h.newDate)
+                parts.push('Дата: ' + h.oldDate + ' → ' + h.newDate);
+            if (h.oldRoomId && h.newRoomId && h.oldRoomId !== h.newRoomId)
+                parts.push('Аудитория: ' + nameById(loadedRooms, h.oldRoomId, 'number') + ' → ' + nameById(loadedRooms, h.newRoomId, 'number'));
+            if (h.oldTeacherId && h.newTeacherId && h.oldTeacherId !== h.newTeacherId)
+                parts.push('Преподаватель: ' + nameById(loadedTeachers, h.oldTeacherId, 'fullName') + ' → ' + nameById(loadedTeachers, h.newTeacherId, 'fullName'));
+            if (h.oldGroupId && h.newGroupId && h.oldGroupId !== h.newGroupId)
+                parts.push('Группа: ' + nameById(loadedGroups, h.oldGroupId, 'name') + ' → ' + nameById(loadedGroups, h.newGroupId, 'name'));
+            if (h.comment) parts.push('Комментарий: ' + h.comment);
+            return parts.length ? parts.join('; ') : '—';
+        }
+
+        function closeHistory() {
+            document.getElementById('historySection').classList.add('hidden');
         }
     </script>
 </body>
