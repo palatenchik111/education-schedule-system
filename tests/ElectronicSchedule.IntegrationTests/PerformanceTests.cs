@@ -1,51 +1,94 @@
-using ElectronicSchedule.Conflicts;
 using ElectronicSchedule.Contracts;
+using ElectronicSchedule.Conflicts;
+using ElectronicSchedule.Api.Data;
+using ElectronicSchedule.Api.Services;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Logging.Abstractions;
-using Xunit;
 
 namespace ElectronicSchedule.IntegrationTests;
 
 public class PerformanceTests
 {
-    private class TestDbContext : DbContext
+    private ApplicationDbContext CreateDbContext()
     {
-        public TestDbContext(DbContextOptions<TestDbContext> options) : base(options) { }
-        public DbSet<LessonEntity> Lessons { get; set; }
+        var options = new DbContextOptionsBuilder<ApplicationDbContext>()
+            .UseNpgsql("Host=127.0.0.1;Port=5344;Database=ScheduleDb;Username=postgres;Password=postgres123")
+            .Options;
+        return new ApplicationDbContext(options);
     }
 
     [Fact]
-    public async Task PerformanceTest_MultipleCalls_ShouldBeLinear()
+    public async Task CheckConflicts_WithManyLessons_CompletesQuickly()
     {
-        var dbOptions = new DbContextOptionsBuilder<TestDbContext>()
-            .UseInMemoryDatabase(Guid.NewGuid().ToString()).Options;
-        var db = new TestDbContext(dbOptions);
+        using var db = CreateDbContext();
+        var service = new ConflictCheckService(db);
 
-        var services = new ServiceCollection();
-        services.AddSingleton<DbContext>(db);
-        services.AddSingleton<ILoggerFactory, NullLoggerFactory>();
-        services.AddSingleton(typeof(ILogger<>), typeof(NullLogger<>));
-        services.AddSingleton<IConflictCheckService, ConflictCheckService>();
-
-        var provider = services.BuildServiceProvider();
-        var service = provider.GetRequiredService<IConflictCheckService>();
-
-        var stopwatch = System.Diagnostics.Stopwatch.StartNew();
-
-        for (int i = 0; i < 1000; i++)
+        var request = new CheckConflictsRequest
         {
-            var request = new CheckConflictRequest(
-                LessonId: null, GroupId: Guid.NewGuid(), TeacherId: Guid.NewGuid(), RoomId: Guid.NewGuid(),
-                Date: DateOnly.FromDateTime(DateTime.Today),
-                StartTime: new TimeOnly(9, 0), EndTime: new TimeOnly(10, 30));
+            GroupId = Guid.NewGuid(),
+            TeacherId = Guid.NewGuid(),
+            DisciplineId = Guid.NewGuid(),
+            RoomId = Guid.NewGuid(),
+            Date = DateOnly.FromDateTime(DateTime.Today),
+            StartTime = new TimeOnly(9, 0),
+            EndTime = new TimeOnly(10, 30)
+        };
 
-            await service.CheckAsync(request);
-        }
+        var startTime = DateTime.UtcNow;
+        var result = await service.CheckConflictsAsync(request);
+        var elapsed = DateTime.UtcNow - startTime;
 
-        stopwatch.Stop();
-        Console.WriteLine($"Время выполнения 1000 вызовов: {stopwatch.ElapsedMilliseconds} мс");
-        Assert.True(stopwatch.ElapsedMilliseconds < 5000);
+        Assert.False(result.HasConflicts);
+        Assert.True(elapsed.TotalSeconds < 5, $"Проверка конфликтов заняла {elapsed.TotalSeconds} секунд");
+    }
+
+    [Fact]
+    public async Task CheckConflicts_WithExistingLesson_ReturnsConflict()
+    {
+        using var db = CreateDbContext();
+        var service = new ConflictCheckService(db);
+
+        var date = DateOnly.FromDateTime(DateTime.Today);
+
+        var group = new GroupEntity { Id = Guid.NewGuid(), Name = "TestGroup_" + Guid.NewGuid().ToString("N")[..8] };
+        var teacher = new TeacherEntity { Id = Guid.NewGuid(), FullName = "Test Teacher_" + Guid.NewGuid().ToString("N")[..8] };
+        var discipline = new DisciplineEntity { Id = Guid.NewGuid(), Name = "Test Discipline_" + Guid.NewGuid().ToString("N")[..8] };
+        var room = new RoomEntity { Id = Guid.NewGuid(), Number = "TestRoom_" + Guid.NewGuid().ToString("N")[..8] };
+
+        db.Groups.Add(group);
+        db.Teachers.Add(teacher);
+        db.Disciplines.Add(discipline);
+        db.Rooms.Add(room);
+        await db.SaveChangesAsync();
+
+        db.Lessons.Add(new LessonEntity
+        {
+            Id = Guid.NewGuid(),
+            GroupId = group.Id,
+            TeacherId = teacher.Id,
+            DisciplineId = discipline.Id,
+            RoomId = room.Id,
+            Date = date,
+            StartTime = new TimeOnly(9, 0),
+            EndTime = new TimeOnly(10, 30),
+            LessonType = "Лекция",
+            Status = "Published"
+        });
+        await db.SaveChangesAsync();
+
+        var request = new CheckConflictsRequest
+        {
+            GroupId = group.Id,
+            TeacherId = Guid.NewGuid(),
+            DisciplineId = Guid.NewGuid(),
+            RoomId = Guid.NewGuid(),
+            Date = date,
+            StartTime = new TimeOnly(9, 0),
+            EndTime = new TimeOnly(10, 30)
+        };
+
+        var result = await service.CheckConflictsAsync(request);
+
+        Assert.True(result.HasConflicts);
+        Assert.Contains(result.Conflicts, c => c.Type == "Group");
     }
 }

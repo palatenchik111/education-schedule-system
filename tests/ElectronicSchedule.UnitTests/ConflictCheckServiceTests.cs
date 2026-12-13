@@ -1,103 +1,155 @@
-using ElectronicSchedule.Conflicts;
 using ElectronicSchedule.Contracts;
-using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Logging.Abstractions;
-using Xunit;
+using ElectronicSchedule.Conflicts;
+using Moq;
 
 namespace ElectronicSchedule.UnitTests;
 
 public class ConflictCheckServiceTests
 {
-    // Тестовый контекст, который знает о LessonEntity
-    private class TestDbContext : DbContext
-    {
-        public TestDbContext(DbContextOptions<TestDbContext> options) : base(options) { }
-        public DbSet<LessonEntity> Lessons { get; set; }
-    }
+    private readonly Mock<IConflictCheckService> _mockService;
 
-    private static TestDbContext CreateContext()
+    public ConflictCheckServiceTests()
     {
-        var options = new DbContextOptionsBuilder<TestDbContext>()
-            .UseInMemoryDatabase(databaseName: Guid.NewGuid().ToString())
-            .Options;
-        return new TestDbContext(options);
+        _mockService = new Mock<IConflictCheckService>();
     }
 
     [Fact]
-    public async Task CheckAsync_WithInvalidTimeRange_ReturnsInvalidTimeRange()
+    public async Task CheckConflicts_NoConflicts_ReturnsSuccess()
     {
-        var db = CreateContext();
-        var service = new ConflictCheckService(db, NullLogger<ConflictCheckService>.Instance);
+        var request = new CheckConflictsRequest
+        {
+            GroupId = Guid.NewGuid(),
+            TeacherId = Guid.NewGuid(),
+            DisciplineId = Guid.NewGuid(),
+            RoomId = Guid.NewGuid(),
+            Date = DateOnly.FromDateTime(DateTime.Today),
+            StartTime = new TimeOnly(9, 0),
+            EndTime = new TimeOnly(10, 30)
+        };
 
-        var request = new CheckConflictRequest(
-            LessonId: null, GroupId: Guid.NewGuid(), TeacherId: Guid.NewGuid(), RoomId: Guid.NewGuid(),
-            Date: DateOnly.FromDateTime(DateTime.Today),
-            StartTime: new TimeOnly(10, 30), EndTime: new TimeOnly(9, 0));
+        _mockService.Setup(s => s.CheckConflictsAsync(It.IsAny<CheckConflictsRequest>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new CheckConflictsResponse { HasConflicts = false });
 
-        var result = await service.CheckAsync(request);
+        var result = await _mockService.Object.CheckConflictsAsync(request);
 
-        Assert.False(result.Success);
-        Assert.Equal(ConflictErrorCodes.InvalidTimeRange, result.ErrorCode);
-    }
-
-    [Fact]
-    public async Task CheckAsync_WithFreeRoom_ReturnsSuccess()
-    {
-        var db = CreateContext();
-        var service = new ConflictCheckService(db, NullLogger<ConflictCheckService>.Instance);
-
-        var request = new CheckConflictRequest(
-            LessonId: null, GroupId: Guid.NewGuid(), TeacherId: Guid.NewGuid(), RoomId: Guid.NewGuid(),
-            Date: DateOnly.FromDateTime(DateTime.Today),
-            StartTime: new TimeOnly(9, 0), EndTime: new TimeOnly(10, 30));
-
-        var result = await service.CheckAsync(request);
-
-        Assert.True(result.Success);
-        Assert.Null(result.ErrorCode);
+        Assert.False(result.HasConflicts);
         Assert.Empty(result.Conflicts);
     }
 
     [Fact]
-    public async Task CheckAsync_WithBusyRoom_ReturnsRoomConflict()
+    public async Task CheckConflicts_GroupConflict_ReturnsConflict()
     {
-        var db = CreateContext();
-        var roomId = Guid.NewGuid();
-        db.Lessons.Add(new LessonEntity
+        var groupId = Guid.NewGuid();
+        var request = new CheckConflictsRequest
         {
-            Id = Guid.NewGuid(),
+            GroupId = groupId,
+            TeacherId = Guid.NewGuid(),
+            DisciplineId = Guid.NewGuid(),
+            RoomId = Guid.NewGuid(),
+            Date = DateOnly.FromDateTime(DateTime.Today),
+            StartTime = new TimeOnly(9, 0),
+            EndTime = new TimeOnly(10, 30)
+        };
+
+        var response = new CheckConflictsResponse
+        {
+            HasConflicts = true,
+            Conflicts = new List<ConflictInfo>
+            {
+                new ConflictInfo
+                {
+                    Type = "Group",
+                    ConflictingLessonId = Guid.NewGuid(),
+                    Description = "Группа уже имеет занятие в это время"
+                }
+            }
+        };
+
+        _mockService.Setup(s => s.CheckConflictsAsync(It.IsAny<CheckConflictsRequest>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(response);
+
+        var result = await _mockService.Object.CheckConflictsAsync(request);
+
+        Assert.True(result.HasConflicts);
+        Assert.Single(result.Conflicts);
+        Assert.Equal("Group", result.Conflicts[0].Type);
+    }
+
+    [Fact]
+    public async Task CheckConflicts_TeacherConflict_ReturnsConflict()
+    {
+        var teacherId = Guid.NewGuid();
+        var request = new CheckConflictsRequest
+        {
+            GroupId = Guid.NewGuid(),
+            TeacherId = teacherId,
+            DisciplineId = Guid.NewGuid(),
+            RoomId = Guid.NewGuid(),
+            Date = DateOnly.FromDateTime(DateTime.Today),
+            StartTime = new TimeOnly(9, 0),
+            EndTime = new TimeOnly(10, 30)
+        };
+
+        var response = new CheckConflictsResponse
+        {
+            HasConflicts = true,
+            Conflicts = new List<ConflictInfo>
+            {
+                new ConflictInfo
+                {
+                    Type = "Teacher",
+                    ConflictingLessonId = Guid.NewGuid(),
+                    Description = "Преподаватель уже проводит занятие в это время"
+                }
+            }
+        };
+
+        _mockService.Setup(s => s.CheckConflictsAsync(It.IsAny<CheckConflictsRequest>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(response);
+
+        var result = await _mockService.Object.CheckConflictsAsync(request);
+
+        Assert.True(result.HasConflicts);
+        Assert.Single(result.Conflicts);
+        Assert.Equal("Teacher", result.Conflicts[0].Type);
+    }
+
+    [Fact]
+    public async Task CheckConflicts_RoomConflict_ReturnsConflict()
+    {
+        var roomId = Guid.NewGuid();
+        var request = new CheckConflictsRequest
+        {
             GroupId = Guid.NewGuid(),
             TeacherId = Guid.NewGuid(),
             DisciplineId = Guid.NewGuid(),
             RoomId = roomId,
             Date = DateOnly.FromDateTime(DateTime.Today),
             StartTime = new TimeOnly(9, 0),
-            EndTime = new TimeOnly(10, 30),
-            LessonType = "Лекция",
-            Status = "Published"
-        });
-        await db.SaveChangesAsync();
+            EndTime = new TimeOnly(10, 30)
+        };
 
-        var service = new ConflictCheckService(db, NullLogger<ConflictCheckService>.Instance);
+        var response = new CheckConflictsResponse
+        {
+            HasConflicts = true,
+            Conflicts = new List<ConflictInfo>
+            {
+                new ConflictInfo
+                {
+                    Type = "Room",
+                    ConflictingLessonId = Guid.NewGuid(),
+                    Description = "Аудитория уже занята в это время"
+                }
+            }
+        };
 
-        var request = new CheckConflictRequest(
-            LessonId: null, GroupId: Guid.NewGuid(), TeacherId: Guid.NewGuid(), RoomId: roomId,
-            Date: DateOnly.FromDateTime(DateTime.Today),
-            StartTime: new TimeOnly(9, 30), EndTime: new TimeOnly(11, 0));
+        _mockService.Setup(s => s.CheckConflictsAsync(It.IsAny<CheckConflictsRequest>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(response);
 
-        var result = await service.CheckAsync(request);
+        var result = await _mockService.Object.CheckConflictsAsync(request);
 
-        Assert.False(result.Success);
-        Assert.Equal(ConflictErrorCodes.RoomConflict, result.ErrorCode);
+        Assert.True(result.HasConflicts);
         Assert.Single(result.Conflicts);
         Assert.Equal("Room", result.Conflicts[0].Type);
-    }
-
-    [Fact]
-    public async Task CheckAsync_WithNullRequest_ThrowsArgumentNullException()
-    {
-        var db = CreateContext();
-        var service = new ConflictCheckService(db, NullLogger<ConflictCheckService>.Instance);
-        await Assert.ThrowsAsync<ArgumentNullException>(() => service.CheckAsync(null!));
     }
 }

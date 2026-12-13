@@ -23,9 +23,9 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\..\src\ElectronicSchedule.Schedule\ElectronicSchedule.Schedule.csproj" />
-    <ProjectReference Include="..\..\src\ElectronicSchedule.Conflicts\ElectronicSchedule.Conflicts.csproj" />
+    <ProjectReference Include="..\..\src\ElectronicSchedule.Api\ElectronicSchedule.Api.csproj" />
     <ProjectReference Include="..\..\src\ElectronicSchedule.Contracts\ElectronicSchedule.Contracts.csproj" />
+    <ProjectReference Include="..\..\src\ElectronicSchedule.Conflicts\ElectronicSchedule.Conflicts.csproj" />
   </ItemGroup>
 
 </Project>
