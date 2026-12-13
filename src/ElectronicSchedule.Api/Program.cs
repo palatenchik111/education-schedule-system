@@ -1,4 +1,5 @@
 using ElectronicSchedule.Api.Data;
+using ElectronicSchedule.Api.Services;
 using ElectronicSchedule.Conflicts;
 using ElectronicSchedule.Contracts;
 using ElectronicSchedule.Reference;

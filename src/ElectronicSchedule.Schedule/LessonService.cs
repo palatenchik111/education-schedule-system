@@ -1,13 +1,10 @@
 using ElectronicSchedule.Contracts;
+using ElectronicSchedule.Conflicts;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 
 namespace ElectronicSchedule.Schedule;
 
-/// <summary>
-/// Сервис управления занятиями. Содержит бизнес-логику создания, редактирования,
-/// отмены и публикации занятий.
-/// </summary>
 public class LessonService
 {
     private readonly DbContext _db;
@@ -27,9 +24,6 @@ public class LessonService
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
     }
 
-    /// <summary>
-    /// Создание нового занятия с проверкой конфликтов и справочных данных.
-    /// </summary>
     public async Task<OperationResult> CreateLessonAsync(
         CreateLessonRequest request,
         CancellationToken cancellationToken = default)
@@ -37,28 +31,31 @@ public class LessonService
         if (request is null)
             return OperationResult.Fail("NULL_REQUEST", "Запрос не может быть null");
 
-        // Проверка справочных данных
         var refResult = await _referenceService.ValidateLessonReferencesAsync(
             request.GroupId, request.TeacherId, request.DisciplineId, request.RoomId,
             cancellationToken);
         if (!refResult.Success)
             return refResult;
 
-        // Проверка конфликтов
-        var conflictRequest = new CheckConflictRequest(
-            LessonId: null,
-            request.GroupId, request.TeacherId, request.RoomId,
-            request.Date, request.StartTime, request.EndTime);
+        var conflictRequest = new CheckConflictsRequest
+        {
+            GroupId = request.GroupId,
+            TeacherId = request.TeacherId,
+            DisciplineId = request.DisciplineId,
+            RoomId = request.RoomId,
+            Date = request.Date,
+            StartTime = request.StartTime,
+            EndTime = request.EndTime
+        };
 
-        var conflictResult = await _conflictCheckService.CheckAsync(conflictRequest, cancellationToken);
-        if (!conflictResult.Success)
+        var conflictResult = await _conflictCheckService.CheckConflictsAsync(conflictRequest, cancellationToken);
+        if (conflictResult.HasConflicts)
         {
             return OperationResult.Fail(
-                conflictResult.ErrorCode ?? "CONFLICT",
+                "CONFLICT",
                 $"Обнаружен конфликт: {string.Join(", ", conflictResult.Conflicts.Select(c => c.Description))}");
         }
 
-        // Создание занятия
         var lesson = new LessonEntity
         {
             Id = Guid.NewGuid(),
@@ -80,9 +77,6 @@ public class LessonService
         return OperationResult.Ok("Занятие создано", lesson);
     }
 
-    /// <summary>
-    /// Редактирование (перенос) занятия с проверкой конфликтов.
-    /// </summary>
     public async Task<OperationResult> UpdateLessonAsync(
         Guid lessonId,
         CreateLessonRequest request,
@@ -92,28 +86,32 @@ public class LessonService
         if (lesson == null)
             return OperationResult.Fail("LESSON_NOT_FOUND", "Занятие не найдено");
 
-        // Проверка справочных данных
         var refResult = await _referenceService.ValidateLessonReferencesAsync(
             request.GroupId, request.TeacherId, request.DisciplineId, request.RoomId,
             cancellationToken);
         if (!refResult.Success)
             return refResult;
 
-        // Проверка конфликтов (исключая текущее занятие)
-        var conflictRequest = new CheckConflictRequest(
-            LessonId: lessonId,
-            request.GroupId, request.TeacherId, request.RoomId,
-            request.Date, request.StartTime, request.EndTime);
+        var conflictRequest = new CheckConflictsRequest
+        {
+            Id = lessonId,
+            GroupId = request.GroupId,
+            TeacherId = request.TeacherId,
+            DisciplineId = request.DisciplineId,
+            RoomId = request.RoomId,
+            Date = request.Date,
+            StartTime = request.StartTime,
+            EndTime = request.EndTime
+        };
 
-        var conflictResult = await _conflictCheckService.CheckAsync(conflictRequest, cancellationToken);
-        if (!conflictResult.Success)
+        var conflictResult = await _conflictCheckService.CheckConflictsAsync(conflictRequest, cancellationToken);
+        if (conflictResult.HasConflicts)
         {
             return OperationResult.Fail(
-                conflictResult.ErrorCode ?? "CONFLICT",
+                "CONFLICT",
                 $"Невозможно перенести занятие: {string.Join(", ", conflictResult.Conflicts.Select(c => c.Description))}");
         }
 
-        // Обновление
         lesson.GroupId = request.GroupId;
         lesson.TeacherId = request.TeacherId;
         lesson.DisciplineId = request.DisciplineId;
@@ -132,9 +130,6 @@ public class LessonService
         return OperationResult.Ok("Занятие обновлено");
     }
 
-    /// <summary>
-    /// Отмена занятия (изменение статуса на Cancelled).
-    /// </summary>
     public async Task<OperationResult> CancelLessonAsync(
         Guid lessonId,
         CancellationToken cancellationToken = default)
@@ -153,9 +148,6 @@ public class LessonService
         return OperationResult.Ok("Занятие отменено");
     }
 
-    /// <summary>
-    /// Публикация занятия (изменение статуса на Published).
-    /// </summary>
     public async Task<OperationResult> PublishLessonAsync(
         Guid lessonId,
         CancellationToken cancellationToken = default)

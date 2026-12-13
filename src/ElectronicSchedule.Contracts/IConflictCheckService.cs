@@ -1,11 +1,8 @@
-namespace ElectronicSchedule.Contracts;
+using ElectronicSchedule.Contracts;
 
-/// <summary>
-/// Контракт для проверки конфликтов расписания.
-/// </summary>
+namespace ElectronicSchedule.Conflicts;
+
 public interface IConflictCheckService
 {
-    Task<ConflictCheckResult> CheckAsync(
-        CheckConflictRequest request,
-        CancellationToken cancellationToken = default);
+    Task<CheckConflictsResponse> CheckConflictsAsync(CheckConflictsRequest request, CancellationToken cancellationToken = default);
 }

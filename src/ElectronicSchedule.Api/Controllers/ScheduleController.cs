@@ -1,6 +1,7 @@
 using ElectronicSchedule.Api.Data;
 using ElectronicSchedule.Contracts;
 using ElectronicSchedule.Schedule;
+using ElectronicSchedule.Conflicts;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -14,11 +15,16 @@ public class ScheduleController : ControllerBase
 {
     private readonly ApplicationDbContext _db;
     private readonly LessonService _lessonService;
+    private readonly IConflictCheckService _conflictCheckService;
 
-    public ScheduleController(ApplicationDbContext db, LessonService lessonService)
+    public ScheduleController(
+        ApplicationDbContext db,
+        LessonService lessonService,
+        IConflictCheckService conflictCheckService)
     {
         _db = db;
         _lessonService = lessonService;
+        _conflictCheckService = conflictCheckService;
     }
 
     [HttpGet]
@@ -131,5 +137,14 @@ public class ScheduleController : ControllerBase
         if (!result.Success)
             return NotFound(new { message = result.Message, errorCode = result.ErrorCode });
         return NoContent();
+    }
+
+    [HttpPost("check-conflicts")]
+    [AllowAnonymous]
+    [ProducesResponseType(typeof(CheckConflictsResponse), 200)]
+    public async Task<ActionResult<CheckConflictsResponse>> CheckConflicts([FromBody] CheckConflictsRequest request)
+    {
+        var result = await _conflictCheckService.CheckConflictsAsync(request);
+        return Ok(result);
     }
 }
