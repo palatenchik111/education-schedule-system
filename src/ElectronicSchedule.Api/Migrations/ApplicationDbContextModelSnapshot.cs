@@ -24,6 +24,7 @@ namespace ElectronicSchedule.Api.Migrations
                 b.Property<Guid>("Id").ValueGeneratedOnAdd().HasColumnType("uuid");
                 b.Property<string>("Name").IsRequired().HasMaxLength(100).HasColumnType("character varying(100)");
                 b.HasKey("Id");
+                b.HasIndex("Name").IsUnique();
                 b.ToTable("Disciplines");
             });
 
@@ -32,6 +33,7 @@ namespace ElectronicSchedule.Api.Migrations
                 b.Property<Guid>("Id").ValueGeneratedOnAdd().HasColumnType("uuid");
                 b.Property<string>("Name").IsRequired().HasMaxLength(50).HasColumnType("character varying(50)");
                 b.HasKey("Id");
+                b.HasIndex("Name").IsUnique();
                 b.ToTable("Groups");
             });
 
@@ -84,6 +86,7 @@ namespace ElectronicSchedule.Api.Migrations
                 b.Property<Guid>("Id").ValueGeneratedOnAdd().HasColumnType("uuid");
                 b.Property<string>("Number").IsRequired().HasMaxLength(20).HasColumnType("character varying(20)");
                 b.HasKey("Id");
+                b.HasIndex("Number").IsUnique();
                 b.ToTable("Rooms");
             });
 
