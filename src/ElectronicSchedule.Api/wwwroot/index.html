@@ -224,15 +224,36 @@
             tbody.innerHTML = '';
             sorted.forEach(l => {
                 const tr = document.createElement('tr');
-                tr.innerHTML = `
-                    <td>${l.date}</td>
-                    <td>${l.startTime} - ${l.endTime}</td>
-                    <td>${l.groupName}</td>
-                    <td>${l.teacherName}</td>
-                    <td>${l.disciplineName}</td>
-                    <td>${l.roomNumber}</td>
-                    <td class="status-${l.status}">${l.status}</td>
-                `;
+                
+                const tdDate = document.createElement('td');
+                tdDate.textContent = l.date;
+                tr.appendChild(tdDate);
+                
+                const tdTime = document.createElement('td');
+                tdTime.textContent = l.startTime + ' - ' + l.endTime;
+                tr.appendChild(tdTime);
+                
+                const tdGroup = document.createElement('td');
+                tdGroup.textContent = l.groupName;
+                tr.appendChild(tdGroup);
+                
+                const tdTeacher = document.createElement('td');
+                tdTeacher.textContent = l.teacherName;
+                tr.appendChild(tdTeacher);
+                
+                const tdDiscipline = document.createElement('td');
+                tdDiscipline.textContent = l.disciplineName;
+                tr.appendChild(tdDiscipline);
+                
+                const tdRoom = document.createElement('td');
+                tdRoom.textContent = l.roomNumber;
+                tr.appendChild(tdRoom);
+                
+                const tdStatus = document.createElement('td');
+                tdStatus.textContent = l.status;
+                tdStatus.className = 'status-' + l.status;
+                tr.appendChild(tdStatus);
+                
                 tbody.appendChild(tr);
             });
         }

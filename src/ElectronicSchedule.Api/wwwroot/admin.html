@@ -270,19 +270,54 @@
             tbody.innerHTML = '';
             sorted.forEach(l => {
                 const tr = document.createElement('tr');
-                tr.innerHTML = `
-                    <td>${l.date}</td>
-                    <td>${l.startTime} - ${l.endTime}</td>
-                    <td>${l.groupName}</td>
-                    <td>${l.teacherName}</td>
-                    <td>${l.disciplineName}</td>
-                    <td>${l.roomNumber}</td>
-                    <td>${l.status}</td>
-                    <td>
-                        ${l.status === 'Draft' ? `<button onclick="publishLesson('${l.id}')" style="background:green; width:auto;">Опубликовать</button>` : ''}
-                        ${l.status !== 'Cancelled' ? `<button onclick="cancelLesson('${l.id}')" style="background:red; width:auto;">Отменить</button>` : ''}
-                    </td>
-                `;
+                
+                const tdDate = document.createElement('td');
+                tdDate.textContent = l.date;
+                tr.appendChild(tdDate);
+                
+                const tdTime = document.createElement('td');
+                tdTime.textContent = l.startTime + ' - ' + l.endTime;
+                tr.appendChild(tdTime);
+                
+                const tdGroup = document.createElement('td');
+                tdGroup.textContent = l.groupName;
+                tr.appendChild(tdGroup);
+                
+                const tdTeacher = document.createElement('td');
+                tdTeacher.textContent = l.teacherName;
+                tr.appendChild(tdTeacher);
+                
+                const tdDiscipline = document.createElement('td');
+                tdDiscipline.textContent = l.disciplineName;
+                tr.appendChild(tdDiscipline);
+                
+                const tdRoom = document.createElement('td');
+                tdRoom.textContent = l.roomNumber;
+                tr.appendChild(tdRoom);
+                
+                const tdStatus = document.createElement('td');
+                tdStatus.textContent = l.status;
+                tr.appendChild(tdStatus);
+                
+                const tdActions = document.createElement('td');
+                if (l.status === 'Draft') {
+                    const btnPublish = document.createElement('button');
+                    btnPublish.textContent = 'Опубликовать';
+                    btnPublish.style.background = 'green';
+                    btnPublish.style.width = 'auto';
+                    btnPublish.onclick = () => publishLesson(l.id);
+                    tdActions.appendChild(btnPublish);
+                }
+                if (l.status !== 'Cancelled') {
+                    const btnCancel = document.createElement('button');
+                    btnCancel.textContent = 'Отменить';
+                    btnCancel.style.background = 'red';
+                    btnCancel.style.width = 'auto';
+                    btnCancel.onclick = () => cancelLesson(l.id);
+                    tdActions.appendChild(btnCancel);
+                }
+                tr.appendChild(tdActions);
+                
                 tbody.appendChild(tr);
             });
         }
@@ -328,13 +363,13 @@
         }
 
         async function publishLesson(id) {
-            await fetch(`/api/schedule/lessons/${id}/publish`, { method: 'POST' });
+            await fetch('/api/schedule/lessons/' + id + '/publish', { method: 'POST' });
             loadLessons();
         }
 
         async function cancelLesson(id) {
             if (!confirm('Отменить занятие?')) return;
-            await fetch(`/api/schedule/lessons/${id}`, { method: 'DELETE' });
+            await fetch('/api/schedule/lessons/' + id, { method: 'DELETE' });
             loadLessons();
         }
     </script>
