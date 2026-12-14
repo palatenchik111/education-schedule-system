@@ -8,10 +8,20 @@ namespace ElectronicSchedule.IntegrationTests;
 
 public class PerformanceTests
 {
+    private static string GetConnectionString()
+    {
+        var host = Environment.GetEnvironmentVariable("DB_HOST") ?? "127.0.0.1";
+        var port = Environment.GetEnvironmentVariable("DB_PORT") ?? "5344";
+        var database = Environment.GetEnvironmentVariable("DB_NAME") ?? "ScheduleDb";
+        var username = Environment.GetEnvironmentVariable("DB_USER") ?? "postgres";
+        var password = Environment.GetEnvironmentVariable("DB_PASSWORD") ?? "postgres123";
+        return $"Host={host};Port={port};Database={database};Username={username};Password={password}";
+    }
+
     private ApplicationDbContext CreateDbContext()
     {
         var options = new DbContextOptionsBuilder<ApplicationDbContext>()
-            .UseNpgsql("Host=127.0.0.1;Port=5344;Database=ScheduleDb;Username=postgres;Password=postgres123")
+            .UseNpgsql(GetConnectionString())
             .Options;
         return new ApplicationDbContext(options);
     }

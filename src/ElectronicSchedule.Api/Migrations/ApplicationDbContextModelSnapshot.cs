@@ -62,6 +62,7 @@ namespace ElectronicSchedule.Api.Migrations
             {
                 b.Property<Guid>("Id").ValueGeneratedOnAdd().HasColumnType("uuid");
                 b.Property<string>("ActionType").IsRequired().HasMaxLength(50).HasColumnType("character varying(50)");
+                b.Property<string>("ChangedBy").HasMaxLength(100).HasColumnType("character varying(100)");
                 b.Property<DateTime>("ChangedAt").HasColumnType("timestamp with time zone");
                 b.Property<string>("Comment").HasColumnType("text");
                 b.Property<Guid>("LessonId").HasColumnType("uuid");

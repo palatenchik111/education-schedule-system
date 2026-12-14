@@ -16,15 +16,23 @@ public class ScheduleController : ControllerBase
     private readonly ApplicationDbContext _db;
     private readonly LessonService _lessonService;
     private readonly IConflictCheckService _conflictCheckService;
+    private readonly IHttpContextAccessor _httpContextAccessor;
 
     public ScheduleController(
         ApplicationDbContext db,
         LessonService lessonService,
-        IConflictCheckService conflictCheckService)
+        IConflictCheckService conflictCheckService,
+        IHttpContextAccessor httpContextAccessor)
     {
         _db = db;
         _lessonService = lessonService;
         _conflictCheckService = conflictCheckService;
+        _httpContextAccessor = httpContextAccessor;
+    }
+
+    private string? GetCurrentUserName()
+    {
+        return _httpContextAccessor.HttpContext?.User?.Identity?.Name;
     }
 
     [HttpGet]
@@ -75,79 +83,6 @@ public class ScheduleController : ControllerBase
         return lesson == null ? NotFound(new { message = "Занятие не найдено" }) : Ok(lesson);
     }
 
-    [HttpPost("lessons")]
-    [Authorize(Roles = "admin")]
-    [ProducesResponseType(typeof(LessonEntity), 201)]
-    [ProducesResponseType(400)]
-    [ProducesResponseType(409)]
-    [ProducesResponseType(401)]
-    public async Task<IActionResult> CreateLesson([FromBody] CreateLessonRequest request, CancellationToken cancellationToken)
-    {
-        if (!ModelState.IsValid)
-            return BadRequest(new { message = "Некорректные данные", errors = ModelState });
-
-        var result = await _lessonService.CreateLessonAsync(request, cancellationToken);
-        if (!result.Success)
-        {
-            var statusCode = result.ErrorCode?.Contains("CONFLICT") == true ? 409 : 400;
-            return StatusCode(statusCode, new { message = result.Message, errorCode = result.ErrorCode });
-        }
-
-        return CreatedAtAction(nameof(GetLessonById), new { id = ((LessonEntity)result.Data!).Id }, result.Data);
-    }
-
-    [HttpPut("lessons/{id}")]
-    [Authorize(Roles = "admin")]
-    [ProducesResponseType(204)]
-    [ProducesResponseType(404)]
-    [ProducesResponseType(409)]
-    [ProducesResponseType(401)]
-    public async Task<IActionResult> UpdateLesson(Guid id, [FromBody] CreateLessonRequest request, CancellationToken cancellationToken)
-    {
-        var result = await _lessonService.UpdateLessonAsync(id, request, cancellationToken);
-        if (!result.Success)
-        {
-            var statusCode = result.ErrorCode?.Contains("CONFLICT") == true ? 409 : 404;
-            return StatusCode(statusCode, new { message = result.Message, errorCode = result.ErrorCode });
-        }
-        return NoContent();
-    }
-
-    [HttpPost("lessons/{id}/publish")]
-    [Authorize(Roles = "admin")]
-    [ProducesResponseType(204)]
-    [ProducesResponseType(404)]
-    [ProducesResponseType(401)]
-    public async Task<IActionResult> PublishLesson(Guid id, CancellationToken cancellationToken)
-    {
-        var result = await _lessonService.PublishLessonAsync(id, cancellationToken);
-        if (!result.Success)
-            return NotFound(new { message = result.Message, errorCode = result.ErrorCode });
-        return NoContent();
-    }
-
-    [HttpDelete("lessons/{id}")]
-    [Authorize(Roles = "admin")]
-    [ProducesResponseType(204)]
-    [ProducesResponseType(404)]
-    [ProducesResponseType(401)]
-    public async Task<IActionResult> CancelLesson(Guid id, CancellationToken cancellationToken)
-    {
-        var result = await _lessonService.CancelLessonAsync(id, cancellationToken);
-        if (!result.Success)
-            return NotFound(new { message = result.Message, errorCode = result.ErrorCode });
-        return NoContent();
-    }
-
-    [HttpPost("check-conflicts")]
-    [AllowAnonymous]
-    [ProducesResponseType(typeof(CheckConflictsResponse), 200)]
-    public async Task<ActionResult<CheckConflictsResponse>> CheckConflicts([FromBody] CheckConflictsRequest request)
-    {
-        var result = await _conflictCheckService.CheckConflictsAsync(request);
-        return Ok(result);
-    }
-
     [HttpGet("lessons/{id}/history")]
     [AllowAnonymous]
     [ProducesResponseType(typeof(IEnumerable<LessonHistoryEntity>), 200)]
@@ -164,5 +99,94 @@ public class ScheduleController : ControllerBase
             .ToListAsync(cancellationToken);
 
         return Ok(history);
+    }
+
+    [HttpPost("lessons")]
+    [Authorize(Roles = "admin")]
+    [ProducesResponseType(typeof(LessonEntity), 201)]
+    [ProducesResponseType(400)]
+    [ProducesResponseType(409)]
+    [ProducesResponseType(401)]
+    public async Task<IActionResult> CreateLesson([FromBody] CreateLessonRequest request, CancellationToken cancellationToken)
+    {
+        if (!ModelState.IsValid)
+            return BadRequest(new { message = "Некорректные данные", errors = ModelState });
+
+        var result = await _lessonService.CreateLessonAsync(request, GetCurrentUserName(), cancellationToken);
+        if (!result.Success)
+        {
+            var statusCode = result.ErrorCode?.Contains("CONFLICT") == true ? 409 : 400;
+            if (statusCode == 409 && result.Data is IEnumerable<ConflictInfo> conflicts)
+            {
+                return StatusCode(statusCode, new { message = result.Message, errorCode = result.ErrorCode, conflicts });
+            }
+            return StatusCode(statusCode, new { message = result.Message, errorCode = result.ErrorCode });
+        }
+
+        return CreatedAtAction(nameof(GetLessonById), new { id = ((LessonEntity)result.Data!).Id }, result.Data);
+    }
+
+    [HttpPut("lessons/{id}")]
+    [Authorize(Roles = "admin")]
+    [ProducesResponseType(204)]
+    [ProducesResponseType(404)]
+    [ProducesResponseType(409)]
+    [ProducesResponseType(401)]
+    public async Task<IActionResult> UpdateLesson(Guid id, [FromBody] CreateLessonRequest request, CancellationToken cancellationToken)
+    {
+        var result = await _lessonService.UpdateLessonAsync(id, request, GetCurrentUserName(), cancellationToken);
+        if (!result.Success)
+        {
+            var statusCode = result.ErrorCode?.Contains("CONFLICT") == true ? 409 : 404;
+            if (statusCode == 409 && result.Data is IEnumerable<ConflictInfo> conflicts)
+            {
+                return StatusCode(statusCode, new { message = result.Message, errorCode = result.ErrorCode, conflicts });
+            }
+            return StatusCode(statusCode, new { message = result.Message, errorCode = result.ErrorCode });
+        }
+        return NoContent();
+    }
+
+    [HttpPost("lessons/{id}/publish")]
+    [Authorize(Roles = "admin")]
+    [ProducesResponseType(204)]
+    [ProducesResponseType(404)]
+    [ProducesResponseType(409)]
+    [ProducesResponseType(401)]
+    public async Task<IActionResult> PublishLesson(Guid id, CancellationToken cancellationToken)
+    {
+        var result = await _lessonService.PublishLessonAsync(id, GetCurrentUserName(), cancellationToken);
+        if (!result.Success)
+        {
+            var statusCode = result.ErrorCode?.Contains("CONFLICT") == true ? 409 : 404;
+            if (statusCode == 409 && result.Data is IEnumerable<ConflictInfo> conflicts)
+            {
+                return StatusCode(statusCode, new { message = result.Message, errorCode = result.ErrorCode, conflicts });
+            }
+            return StatusCode(statusCode, new { message = result.Message, errorCode = result.ErrorCode });
+        }
+        return NoContent();
+    }
+
+    [HttpDelete("lessons/{id}")]
+    [Authorize(Roles = "admin")]
+    [ProducesResponseType(204)]
+    [ProducesResponseType(404)]
+    [ProducesResponseType(401)]
+    public async Task<IActionResult> CancelLesson(Guid id, CancellationToken cancellationToken)
+    {
+        var result = await _lessonService.CancelLessonAsync(id, GetCurrentUserName(), cancellationToken);
+        if (!result.Success)
+            return NotFound(new { message = result.Message, errorCode = result.ErrorCode });
+        return NoContent();
+    }
+
+    [HttpPost("check-conflicts")]
+    [AllowAnonymous]
+    [ProducesResponseType(typeof(CheckConflictsResponse), 200)]
+    public async Task<ActionResult<CheckConflictsResponse>> CheckConflicts([FromBody] CheckConflictsRequest request)
+    {
+        var result = await _conflictCheckService.CheckConflictsAsync(request);
+        return Ok(result);
     }
 }

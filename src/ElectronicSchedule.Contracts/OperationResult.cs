@@ -1,17 +1,19 @@
 namespace ElectronicSchedule.Contracts;
 
-/// <summary>
-/// Результат выполнения операции. Заменяет bool и позволяет вернуть причину отказа.
-/// </summary>
-public record OperationResult(
-    bool Success,
-    string? ErrorCode = null,
-    string? Message = null,
-    object? Data = null)
+public class OperationResult
 {
-    public static OperationResult Ok(string? message = null, object? data = null) =>
-        new(true, null, message, data);
+    public bool Success { get; set; }
+    public string? ErrorCode { get; set; }
+    public string? Message { get; set; }
+    public object? Data { get; set; }
 
-    public static OperationResult Fail(string errorCode, string message) =>
-        new(false, errorCode, message);
+    public static OperationResult Ok(string message = "OK", object? data = null)
+    {
+        return new OperationResult { Success = true, Message = message, Data = data };
+    }
+
+    public static OperationResult Fail(string errorCode, string message, object? data = null)
+    {
+        return new OperationResult { Success = false, ErrorCode = errorCode, Message = message, Data = data };
+    }
 }

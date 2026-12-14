@@ -1,6 +1,7 @@
 using ElectronicSchedule.Contracts;
 using ElectronicSchedule.Conflicts;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.Logging;
 
 namespace ElectronicSchedule.Schedule;
@@ -26,6 +27,7 @@ public class LessonService
 
     public async Task<OperationResult> CreateLessonAsync(
         CreateLessonRequest request,
+        string? changedBy = null,
         CancellationToken cancellationToken = default)
     {
         if (request is null)
@@ -37,63 +39,74 @@ public class LessonService
         if (!refResult.Success)
             return refResult;
 
-        var conflictRequest = new CheckConflictsRequest
+        using var transaction = await _db.Database.BeginTransactionAsync(cancellationToken);
+        try
         {
-            GroupId = request.GroupId,
-            TeacherId = request.TeacherId,
-            DisciplineId = request.DisciplineId,
-            RoomId = request.RoomId,
-            Date = request.Date,
-            StartTime = request.StartTime,
-            EndTime = request.EndTime
-        };
+            var conflictRequest = new CheckConflictsRequest
+            {
+                GroupId = request.GroupId,
+                TeacherId = request.TeacherId,
+                DisciplineId = request.DisciplineId,
+                RoomId = request.RoomId,
+                Date = request.Date,
+                StartTime = request.StartTime,
+                EndTime = request.EndTime
+            };
 
-        var conflictResult = await _conflictCheckService.CheckConflictsAsync(conflictRequest, cancellationToken);
-        if (conflictResult.HasConflicts)
-        {
-            return OperationResult.Fail(
-                "CONFLICT",
-                $"Обнаружен конфликт: {string.Join(", ", conflictResult.Conflicts.Select(c => c.Description))}");
+            var conflictResult = await _conflictCheckService.CheckConflictsAsync(conflictRequest, cancellationToken);
+            if (conflictResult.HasConflicts)
+            {
+                await transaction.RollbackAsync(cancellationToken);
+                return OperationResult.Fail(
+                    "CONFLICT",
+                    $"Обнаружен конфликт: {string.Join(", ", conflictResult.Conflicts.Select(c => c.Description))}",
+                    conflictResult.Conflicts);
+            }
+
+            var lesson = new LessonEntity
+            {
+                Id = Guid.NewGuid(),
+                GroupId = request.GroupId,
+                TeacherId = request.TeacherId,
+                DisciplineId = request.DisciplineId,
+                RoomId = request.RoomId,
+                Date = request.Date,
+                StartTime = request.StartTime,
+                EndTime = request.EndTime,
+                LessonType = request.LessonType,
+                Status = "Draft"
+            };
+
+            _db.Set<LessonEntity>().Add(lesson);
+            await _db.SaveChangesAsync(cancellationToken);
+
+            await AddHistoryAsync(lesson.Id, "Created", null, "Draft", changedBy, cancellationToken);
+
+            await transaction.CommitAsync(cancellationToken);
+
+            _logger.LogInformation("Создано занятие {LessonId}", lesson.Id);
+            return OperationResult.Ok("Занятие создано", lesson);
         }
-
-        var lesson = new LessonEntity
+        catch (Exception ex)
         {
-            Id = Guid.NewGuid(),
-            GroupId = request.GroupId,
-            TeacherId = request.TeacherId,
-            DisciplineId = request.DisciplineId,
-            RoomId = request.RoomId,
-            Date = request.Date,
-            StartTime = request.StartTime,
-            EndTime = request.EndTime,
-            LessonType = request.LessonType,
-            Status = "Draft"
-        };
-
-        _db.Set<LessonEntity>().Add(lesson);
-        await _db.SaveChangesAsync(cancellationToken);
-
-        // Запись истории создания
-        await AddHistoryAsync(lesson.Id, "Created", null, "Draft", cancellationToken);
-
-        _logger.LogInformation("Создано занятие {LessonId}", lesson.Id);
-        return OperationResult.Ok("Занятие создано", lesson);
+            await transaction.RollbackAsync(cancellationToken);
+            _logger.LogError(ex, "Ошибка создания занятия");
+            return OperationResult.Fail("INTERNAL_ERROR", "Внутренняя ошибка сервера");
+        }
     }
 
     public async Task<OperationResult> UpdateLessonAsync(
         Guid lessonId,
         CreateLessonRequest request,
+        string? changedBy = null,
         CancellationToken cancellationToken = default)
     {
         var lesson = await _db.Set<LessonEntity>().FindAsync(new object[] { lessonId }, cancellationToken);
         if (lesson == null)
             return OperationResult.Fail("LESSON_NOT_FOUND", "Занятие не найдено");
 
-        // Проверка допустимости редактирования
         if (lesson.Status == "Published")
-        {
             return OperationResult.Fail("CANNOT_EDIT_PUBLISHED", "Нельзя редактировать опубликованное занятие. Сначала отмените его.");
-        }
 
         var refResult = await _referenceService.ValidateLessonReferencesAsync(
             request.GroupId, request.TeacherId, request.DisciplineId, request.RoomId,
@@ -101,69 +114,80 @@ public class LessonService
         if (!refResult.Success)
             return refResult;
 
-        var conflictRequest = new CheckConflictsRequest
+        using var transaction = await _db.Database.BeginTransactionAsync(cancellationToken);
+        try
         {
-            Id = lessonId,
-            GroupId = request.GroupId,
-            TeacherId = request.TeacherId,
-            DisciplineId = request.DisciplineId,
-            RoomId = request.RoomId,
-            Date = request.Date,
-            StartTime = request.StartTime,
-            EndTime = request.EndTime
-        };
+            var conflictRequest = new CheckConflictsRequest
+            {
+                Id = lessonId,
+                GroupId = request.GroupId,
+                TeacherId = request.TeacherId,
+                DisciplineId = request.DisciplineId,
+                RoomId = request.RoomId,
+                Date = request.Date,
+                StartTime = request.StartTime,
+                EndTime = request.EndTime
+            };
 
-        var conflictResult = await _conflictCheckService.CheckConflictsAsync(conflictRequest, cancellationToken);
-        if (conflictResult.HasConflicts)
-        {
-            return OperationResult.Fail(
-                "CONFLICT",
-                $"Невозможно перенести занятие: {string.Join(", ", conflictResult.Conflicts.Select(c => c.Description))}");
+            var conflictResult = await _conflictCheckService.CheckConflictsAsync(conflictRequest, cancellationToken);
+            if (conflictResult.HasConflicts)
+            {
+                await transaction.RollbackAsync(cancellationToken);
+                return OperationResult.Fail(
+                    "CONFLICT",
+                    $"Невозможно перенести занятие: {string.Join(", ", conflictResult.Conflicts.Select(c => c.Description))}",
+                    conflictResult.Conflicts);
+            }
+
+            var oldDate = lesson.Date.ToString();
+            var oldRoomId = lesson.RoomId.ToString();
+            var oldTeacherId = lesson.TeacherId.ToString();
+            var oldGroupId = lesson.GroupId.ToString();
+
+            lesson.GroupId = request.GroupId;
+            lesson.TeacherId = request.TeacherId;
+            lesson.DisciplineId = request.DisciplineId;
+            lesson.RoomId = request.RoomId;
+            lesson.Date = request.Date;
+            lesson.StartTime = request.StartTime;
+            lesson.EndTime = request.EndTime;
+            lesson.LessonType = request.LessonType;
+
+            if (lesson.Status == "Cancelled")
+                lesson.Status = "Draft";
+
+            await _db.SaveChangesAsync(cancellationToken);
+
+            await AddHistoryAsync(
+                lessonId, "Updated", lesson.Status, lesson.Status, changedBy,
+                oldDate, request.Date.ToString(),
+                oldRoomId, request.RoomId.ToString(),
+                oldTeacherId, request.TeacherId.ToString(),
+                oldGroupId, request.GroupId.ToString(),
+                cancellationToken);
+
+            await transaction.CommitAsync(cancellationToken);
+
+            _logger.LogInformation("Обновлено занятие {LessonId}", lessonId);
+            return OperationResult.Ok("Занятие обновлено");
         }
-
-        // Сохраняем старые значения для истории
-        var oldDate = lesson.Date.ToString();
-        var oldRoomId = lesson.RoomId.ToString();
-        var oldTeacherId = lesson.TeacherId.ToString();
-        var oldGroupId = lesson.GroupId.ToString();
-
-        // Обновление
-        lesson.GroupId = request.GroupId;
-        lesson.TeacherId = request.TeacherId;
-        lesson.DisciplineId = request.DisciplineId;
-        lesson.RoomId = request.RoomId;
-        lesson.Date = request.Date;
-        lesson.StartTime = request.StartTime;
-        lesson.EndTime = request.EndTime;
-        lesson.LessonType = request.LessonType;
-
-        if (lesson.Status == "Cancelled")
-            lesson.Status = "Draft";
-
-        await _db.SaveChangesAsync(cancellationToken);
-
-        // Запись истории редактирования
-        await AddHistoryAsync(
-            lessonId, "Updated", lesson.Status, lesson.Status,
-            oldDate, request.Date.ToString(),
-            oldRoomId, request.RoomId.ToString(),
-            oldTeacherId, request.TeacherId.ToString(),
-            oldGroupId, request.GroupId.ToString(),
-            cancellationToken);
-
-        _logger.LogInformation("Обновлено занятие {LessonId}", lessonId);
-        return OperationResult.Ok("Занятие обновлено");
+        catch (Exception ex)
+        {
+            await transaction.RollbackAsync(cancellationToken);
+            _logger.LogError(ex, "Ошибка обновления занятия");
+            return OperationResult.Fail("INTERNAL_ERROR", "Внутренняя ошибка сервера");
+        }
     }
 
     public async Task<OperationResult> CancelLessonAsync(
         Guid lessonId,
+        string? changedBy = null,
         CancellationToken cancellationToken = default)
     {
         var lesson = await _db.Set<LessonEntity>().FindAsync(new object[] { lessonId }, cancellationToken);
         if (lesson == null)
             return OperationResult.Fail("LESSON_NOT_FOUND", "Занятие не найдено");
 
-        // Проверка допустимости перехода
         if (lesson.Status == "Cancelled")
             return OperationResult.Fail("ALREADY_CANCELLED", "Занятие уже отменено");
 
@@ -171,8 +195,7 @@ public class LessonService
         lesson.Status = "Cancelled";
         await _db.SaveChangesAsync(cancellationToken);
 
-        // Запись истории отмены
-        await AddHistoryAsync(lessonId, "Cancelled", oldStatus, "Cancelled", cancellationToken);
+        await AddHistoryAsync(lessonId, "Cancelled", oldStatus, "Cancelled", changedBy, cancellationToken);
 
         _logger.LogInformation("Отменено занятие {LessonId}", lessonId);
         return OperationResult.Ok("Занятие отменено");
@@ -180,28 +203,61 @@ public class LessonService
 
     public async Task<OperationResult> PublishLessonAsync(
         Guid lessonId,
+        string? changedBy = null,
         CancellationToken cancellationToken = default)
     {
         var lesson = await _db.Set<LessonEntity>().FindAsync(new object[] { lessonId }, cancellationToken);
         if (lesson == null)
             return OperationResult.Fail("LESSON_NOT_FOUND", "Занятие не найдено");
 
-        // Проверка допустимости перехода
         if (lesson.Status == "Published")
             return OperationResult.Fail("ALREADY_PUBLISHED", "Занятие уже опубликовано");
 
         if (lesson.Status == "Cancelled")
             return OperationResult.Fail("CANNOT_PUBLISH_CANCELLED", "Нельзя опубликовать отменённое занятие");
 
-        var oldStatus = lesson.Status;
-        lesson.Status = "Published";
-        await _db.SaveChangesAsync(cancellationToken);
+        using var transaction = await _db.Database.BeginTransactionAsync(cancellationToken);
+        try
+        {
+            var conflictRequest = new CheckConflictsRequest
+            {
+                Id = lessonId,
+                GroupId = lesson.GroupId,
+                TeacherId = lesson.TeacherId,
+                DisciplineId = lesson.DisciplineId,
+                RoomId = lesson.RoomId,
+                Date = lesson.Date,
+                StartTime = lesson.StartTime,
+                EndTime = lesson.EndTime
+            };
 
-        // Запись истории публикации
-        await AddHistoryAsync(lessonId, "Published", oldStatus, "Published", cancellationToken);
+            var conflictResult = await _conflictCheckService.CheckConflictsAsync(conflictRequest, cancellationToken);
+            if (conflictResult.HasConflicts)
+            {
+                await transaction.RollbackAsync(cancellationToken);
+                return OperationResult.Fail(
+                    "CONFLICT",
+                    $"Невозможно опубликовать: {string.Join(", ", conflictResult.Conflicts.Select(c => c.Description))}",
+                    conflictResult.Conflicts);
+            }
 
-        _logger.LogInformation("Опубликовано занятие {LessonId}", lessonId);
-        return OperationResult.Ok("Занятие опубликовано");
+            var oldStatus = lesson.Status;
+            lesson.Status = "Published";
+            await _db.SaveChangesAsync(cancellationToken);
+
+            await AddHistoryAsync(lessonId, "Published", oldStatus, "Published", changedBy, cancellationToken);
+
+            await transaction.CommitAsync(cancellationToken);
+
+            _logger.LogInformation("Опубликовано занятие {LessonId}", lessonId);
+            return OperationResult.Ok("Занятие опубликовано");
+        }
+        catch (Exception ex)
+        {
+            await transaction.RollbackAsync(cancellationToken);
+            _logger.LogError(ex, "Ошибка публикации занятия");
+            return OperationResult.Fail("INTERNAL_ERROR", "Внутренняя ошибка сервера");
+        }
     }
 
     private async Task AddHistoryAsync(
@@ -209,6 +265,7 @@ public class LessonService
         string actionType,
         string? oldStatus,
         string? newStatus,
+        string? changedBy,
         CancellationToken cancellationToken = default)
     {
         var history = new LessonHistoryEntity
@@ -218,6 +275,7 @@ public class LessonService
             ActionType = actionType,
             OldStatus = oldStatus,
             NewStatus = newStatus,
+            ChangedBy = changedBy,
             ChangedAt = DateTime.UtcNow
         };
 
@@ -230,6 +288,7 @@ public class LessonService
         string actionType,
         string? oldStatus,
         string? newStatus,
+        string? changedBy,
         string? oldDate,
         string? newDate,
         string? oldRoomId,
@@ -247,6 +306,7 @@ public class LessonService
             ActionType = actionType,
             OldStatus = oldStatus,
             NewStatus = newStatus,
+            ChangedBy = changedBy,
             OldDate = oldDate,
             NewDate = newDate,
             OldRoomId = oldRoomId,

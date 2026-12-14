@@ -7,6 +7,7 @@ public class LessonHistoryEntity
     public string ActionType { get; set; } = string.Empty;
     public string? OldStatus { get; set; }
     public string? NewStatus { get; set; }
+    public string? ChangedBy { get; set; }
     public string? OldDate { get; set; }
     public string? NewDate { get; set; }
     public string? OldRoomId { get; set; }
@@ -16,5 +17,5 @@ public class LessonHistoryEntity
     public string? OldGroupId { get; set; }
     public string? NewGroupId { get; set; }
     public string? Comment { get; set; }
-    public DateTime ChangedAt { get; set; } = DateTime.UtcNow;
+    public DateTime ChangedAt { get; set; }
 }

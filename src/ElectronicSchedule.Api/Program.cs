@@ -27,6 +27,7 @@ builder.Services.AddScoped<DbContext>(sp => sp.GetRequiredService<ApplicationDbC
 builder.Services.AddScoped<IConflictCheckService, ConflictCheckService>();
 builder.Services.AddScoped<IReferenceDataService, ReferenceService>();
 builder.Services.AddScoped<LessonService>();
+builder.Services.AddHttpContextAccessor();
 
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     .AddJwtBearer(options =>

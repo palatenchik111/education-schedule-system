@@ -38,6 +38,9 @@
         .badge-Updated { background: #17a2b8; }
         .badge-Published { background: #28a745; }
         .badge-Cancelled { background: #dc3545; }
+        .badge-Group { background: #6f42c1; }
+        .badge-Teacher { background: #fd7e14; }
+        .badge-Room { background: #20c997; }
         .tabs { display: flex; gap: 10px; margin-bottom: 20px; border-bottom: 2px solid #ddd; }
         .tab { padding: 10px 20px; cursor: pointer; background: #f8f9fa; border: 1px solid #ddd; border-bottom: none; border-radius: 4px 4px 0 0; }
         .tab:hover { background: #e9ecef; }
@@ -49,7 +52,6 @@
         .alert { padding: 10px; margin: 10px 0; border-radius: 4px; }
         .alert-error { background: #f8d7da; color: #721c24; border: 1px solid #f5c6cb; }
         .alert-success { background: #d4edda; color: #155724; border: 1px solid #c3e6cb; }
-        .alert-warning { background: #fff3cd; color: #856404; border: 1px solid #ffeaa7; }
         .small-table td, .small-table th { padding: 6px; font-size: 13px; }
     </style>
 </head>
@@ -81,7 +83,6 @@
             <div class="tab" onclick="switchTab('rooms')">Аудитории</div>
         </div>
 
-        <!-- Вкладка Занятия -->
         <div id="tab-lessons" class="tab-content active">
             <div class="form-card">
                 <h3 id="formTitle">Создать занятие</h3>
@@ -108,6 +109,21 @@
                 <button id="saveBtn" onclick="saveLesson()">Создать занятие</button>
                 <button id="cancelEditBtn" class="btn-secondary hidden" onclick="cancelEdit()">Отменить редактирование</button>
                 <p id="createMsg"></p>
+            </div>
+
+            <div id="conflictsSection" class="history-card hidden">
+                <h3>Обнаружены конфликты</h3>
+                <button onclick="closeConflicts()" class="btn-secondary" style="width:auto;">Закрыть</button>
+                <table class="history-table">
+                    <thead>
+                        <tr>
+                            <th>Тип</th>
+                            <th>Описание</th>
+                            <th>ID конфликтующего занятия</th>
+                        </tr>
+                    </thead>
+                    <tbody id="conflictsBody"></tbody>
+                </table>
             </div>
 
             <h3>Список занятий</h3>
@@ -154,6 +170,7 @@
                             <th>Действие</th>
                             <th>Статус</th>
                             <th>Изменения</th>
+                            <th>Инициатор</th>
                             <th>Дата изменения</th>
                         </tr>
                     </thead>
@@ -162,7 +179,6 @@
             </div>
         </div>
 
-        <!-- Вкладка Группы -->
         <div id="tab-groups" class="tab-content">
             <div class="form-card">
                 <h3 id="groupFormTitle">Добавить группу</h3>
@@ -185,7 +201,6 @@
             </table>
         </div>
 
-        <!-- Вкладка Преподаватели -->
         <div id="tab-teachers" class="tab-content">
             <div class="form-card">
                 <h3 id="teacherFormTitle">Добавить преподавателя</h3>
@@ -208,7 +223,6 @@
             </table>
         </div>
 
-        <!-- Вкладка Дисциплины -->
         <div id="tab-disciplines" class="tab-content">
             <div class="form-card">
                 <h3 id="disciplineFormTitle">Добавить дисциплину</h3>
@@ -231,7 +245,6 @@
             </table>
         </div>
 
-        <!-- Вкладка Аудитории -->
         <div id="tab-rooms" class="tab-content">
             <div class="form-card">
                 <h3 id="roomFormTitle">Добавить аудиторию</h3>
@@ -287,7 +300,11 @@
 
         function showAlert(message, type = 'error') {
             const alertDiv = document.getElementById('globalAlert');
-            alertDiv.innerHTML = '<div class="alert alert-' + type + '">' + message + '</div>';
+            alertDiv.innerHTML = '';
+            const div = document.createElement('div');
+            div.className = 'alert alert-' + type;
+            div.textContent = message;
+            alertDiv.appendChild(div);
             setTimeout(() => { alertDiv.innerHTML = ''; }, 5000);
         }
 
@@ -578,6 +595,9 @@
                 } else {
                     msg.className = 'error';
                     msg.textContent = data.message || 'Ошибка сохранения';
+                    if (res.status === 409 && data.conflicts && Array.isArray(data.conflicts)) {
+                        showConflicts(data.conflicts);
+                    }
                 }
             } catch (e) {
                 msg.className = 'error';
@@ -701,6 +721,7 @@
 
                     addCell(tr, (h.oldStatus || '-') + ' → ' + (h.newStatus || '-'));
                     addCell(tr, formatChanges(h));
+                    addCell(tr, h.changedBy || '—');
                     addCell(tr, new Date(h.changedAt).toLocaleString('ru-RU'));
                     body.appendChild(tr);
                 });
@@ -733,7 +754,32 @@
             document.getElementById('historySection').classList.add('hidden');
         }
 
-        // Управление группами
+        function showConflicts(conflicts) {
+            const section = document.getElementById('conflictsSection');
+            const body = document.getElementById('conflictsBody');
+            body.innerHTML = '';
+            section.classList.remove('hidden');
+
+            conflicts.forEach(c => {
+                const tr = document.createElement('tr');
+                const tdType = document.createElement('td');
+                const badge = document.createElement('span');
+                badge.className = 'badge badge-' + c.type;
+                badge.textContent = c.type;
+                tdType.appendChild(badge);
+                tr.appendChild(tdType);
+                addCell(tr, c.description);
+                addCell(tr, c.conflictingLessonId || '—');
+                body.appendChild(tr);
+            });
+
+            section.scrollIntoView({ behavior: 'smooth' });
+        }
+
+        function closeConflicts() {
+            document.getElementById('conflictsSection').classList.add('hidden');
+        }
+
         async function loadGroups() {
             showLoader();
             try {
@@ -837,7 +883,6 @@
             }
         }
 
-        // Управление преподавателями
         async function loadTeachers() {
             showLoader();
             try {
@@ -941,7 +986,6 @@
             }
         }
 
-        // Управление дисциплинами
         async function loadDisciplines() {
             showLoader();
             try {
@@ -1045,7 +1089,6 @@
             }
         }
 
-        // Управление аудиториями
         async function loadRooms() {
             showLoader();
             try {

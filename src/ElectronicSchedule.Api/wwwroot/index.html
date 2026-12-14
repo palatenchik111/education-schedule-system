@@ -25,7 +25,7 @@
 </head>
 <body>
     <h2>Электронное расписание</h2>
-    
+
     <div id="loginForm" class="login-container">
         <h3>Вход в систему</h3>
         <label>Логин</label>
@@ -39,9 +39,9 @@
     <div id="userPanel" class="hidden">
         <h2>Расписание занятий <button onclick="logout()" style="background:#dc3545; float:right;">Выйти</button></h2>
         <p>Вы вошли как: <b id="currentUser"></b></p>
-        
+
         <button onclick="loadLessons()" style="margin-bottom: 10px;">Загрузить расписание</button>
-        
+
         <div class="filters">
             <select id="filterGroup"><option value="">Все группы</option></select>
             <select id="filterTeacher"><option value="">Все преподаватели</option></select>
@@ -134,7 +134,7 @@
         }
 
         async function loadLessons() {
-            const res = await fetch('/api/schedule?onlyPublished=false');
+            const res = await fetch('/api/schedule?onlyPublished=true');
             allLessons = await res.json();
             renderLessons();
         }
@@ -195,21 +195,21 @@
 
         function renderLessons() {
             let filtered = [...allLessons];
-            
+
             const groupFilter = document.getElementById('filterGroup').value;
             const teacherFilter = document.getElementById('filterTeacher').value;
             const disciplineFilter = document.getElementById('filterDiscipline').value;
             const roomFilter = document.getElementById('filterRoom').value;
             const statusFilter = document.getElementById('filterStatus').value;
             const dateFilter = document.getElementById('filterDate').value;
-            
+
             if (groupFilter) filtered = filtered.filter(l => l.groupName === groupFilter);
             if (teacherFilter) filtered = filtered.filter(l => l.teacherName === teacherFilter);
             if (disciplineFilter) filtered = filtered.filter(l => l.disciplineName === disciplineFilter);
             if (roomFilter) filtered = filtered.filter(l => l.roomNumber === roomFilter);
             if (statusFilter) filtered = filtered.filter(l => l.status === statusFilter);
             if (dateFilter) filtered = filtered.filter(l => l.date === dateFilter);
-            
+
             let sorted = filtered;
             if (currentSort.field) {
                 sorted.sort((a, b) => {
@@ -224,36 +224,36 @@
             tbody.innerHTML = '';
             sorted.forEach(l => {
                 const tr = document.createElement('tr');
-                
+
                 const tdDate = document.createElement('td');
                 tdDate.textContent = l.date;
                 tr.appendChild(tdDate);
-                
+
                 const tdTime = document.createElement('td');
                 tdTime.textContent = l.startTime + ' - ' + l.endTime;
                 tr.appendChild(tdTime);
-                
+
                 const tdGroup = document.createElement('td');
                 tdGroup.textContent = l.groupName;
                 tr.appendChild(tdGroup);
-                
+
                 const tdTeacher = document.createElement('td');
                 tdTeacher.textContent = l.teacherName;
                 tr.appendChild(tdTeacher);
-                
+
                 const tdDiscipline = document.createElement('td');
                 tdDiscipline.textContent = l.disciplineName;
                 tr.appendChild(tdDiscipline);
-                
+
                 const tdRoom = document.createElement('td');
                 tdRoom.textContent = l.roomNumber;
                 tr.appendChild(tdRoom);
-                
+
                 const tdStatus = document.createElement('td');
                 tdStatus.textContent = l.status;
                 tdStatus.className = 'status-' + l.status;
                 tr.appendChild(tdStatus);
-                
+
                 tbody.appendChild(tr);
             });
         }
