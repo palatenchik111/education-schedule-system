@@ -4,12 +4,14 @@
     <meta charset="UTF-8">
     <title>Админ-панель</title>
     <style>
-        body { font-family: Arial, sans-serif; max-width: 1000px; margin: 20px auto; padding: 20px; }
-        .hidden { display: none; }
+        * { box-sizing: border-box; }
+        body { font-family: Arial, sans-serif; max-width: 1200px; margin: 20px auto; padding: 20px; }
+        .hidden { display: none !important; }
         input, select, button { padding: 8px; margin: 5px 0; width: 100%; box-sizing: border-box; font-size: 14px; }
         label { font-weight: bold; display: block; margin-top: 10px; color: #333; }
-        button { background: #007bff; color: white; border: none; cursor: pointer; }
+        button { background: #007bff; color: white; border: none; cursor: pointer; border-radius: 4px; }
         button:hover { background: #0056b3; }
+        button:disabled { background: #ccc; cursor: not-allowed; }
         table { width: 100%; border-collapse: collapse; margin-top: 20px; }
         th, td { border: 1px solid #ddd; padding: 8px; text-align: left; }
         th { background-color: #f2f2f2; cursor: pointer; }
@@ -27,6 +29,7 @@
         .btn-history:hover { background: #565e64; }
         .btn-publish { background: #28a745; width: auto; padding: 4px 10px; font-size: 12px; }
         .btn-cancel { background: #dc3545; width: auto; padding: 4px 10px; font-size: 12px; }
+        .btn-delete { background: #dc3545; width: auto; padding: 4px 10px; font-size: 12px; }
         .btn-secondary { background: #6c757d; width: auto; }
         .history-card { border: 1px solid #ccc; border-radius: 8px; padding: 20px; margin: 20px 0; background: #f8f9fa; }
         .history-table th, .history-table td { font-size: 13px; }
@@ -35,6 +38,19 @@
         .badge-Updated { background: #17a2b8; }
         .badge-Published { background: #28a745; }
         .badge-Cancelled { background: #dc3545; }
+        .tabs { display: flex; gap: 10px; margin-bottom: 20px; border-bottom: 2px solid #ddd; }
+        .tab { padding: 10px 20px; cursor: pointer; background: #f8f9fa; border: 1px solid #ddd; border-bottom: none; border-radius: 4px 4px 0 0; }
+        .tab:hover { background: #e9ecef; }
+        .tab.active { background: white; border-bottom: 2px solid white; margin-bottom: -2px; font-weight: bold; }
+        .tab-content { display: none; }
+        .tab-content.active { display: block; }
+        .loader { border: 4px solid #f3f3f3; border-top: 4px solid #007bff; border-radius: 50%; width: 40px; height: 40px; animation: spin 1s linear infinite; margin: 20px auto; }
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+        .alert { padding: 10px; margin: 10px 0; border-radius: 4px; }
+        .alert-error { background: #f8d7da; color: #721c24; border: 1px solid #f5c6cb; }
+        .alert-success { background: #d4edda; color: #155724; border: 1px solid #c3e6cb; }
+        .alert-warning { background: #fff3cd; color: #856404; border: 1px solid #ffeaa7; }
+        .small-table td, .small-table th { padding: 6px; font-size: 13px; }
     </style>
 </head>
 <body>
@@ -54,81 +70,187 @@
         <h2>Управление расписанием <button onclick="logout()" style="width:auto; float:right; background:#dc3545;">Выйти</button></h2>
         <p>Вы вошли как: <b id="currentUser"></b> (роль: администратор)</p>
 
-        <div class="form-card">
-            <h3 id="formTitle">Создать занятие</h3>
-            <label>Группа</label>
-            <select id="groupId"><option value="">-- Выберите группу --</option></select>
-            <label>Преподаватель</label>
-            <select id="teacherId"><option value="">-- Выберите преподавателя --</option></select>
-            <label>Дисциплина</label>
-            <select id="disciplineId"><option value="">-- Выберите дисциплину --</option></select>
-            <label>Аудитория</label>
-            <select id="roomId"><option value="">-- Выберите аудиторию --</option></select>
-            <label>Дата занятия</label>
-            <input type="date" id="date">
-            <label>Время начала</label>
-            <input type="time" id="startTime">
-            <label>Время окончания</label>
-            <input type="time" id="endTime">
-            <label>Тип занятия</label>
-            <select id="lessonType">
-                <option value="Лекция">Лекция</option>
-                <option value="Практика">Практика</option>
-                <option value="Лабораторная">Лабораторная</option>
-            </select>
-            <button id="saveBtn" onclick="saveLesson()">Создать занятие</button>
-            <button id="cancelEditBtn" class="btn-secondary hidden" onclick="cancelEdit()">Отменить редактирование</button>
-            <p id="createMsg"></p>
+        <div id="globalLoader" class="loader hidden"></div>
+        <div id="globalAlert"></div>
+
+        <div class="tabs">
+            <div class="tab active" onclick="switchTab('lessons')">Занятия</div>
+            <div class="tab" onclick="switchTab('groups')">Группы</div>
+            <div class="tab" onclick="switchTab('teachers')">Преподаватели</div>
+            <div class="tab" onclick="switchTab('disciplines')">Дисциплины</div>
+            <div class="tab" onclick="switchTab('rooms')">Аудитории</div>
         </div>
 
-        <h3>Список занятий</h3>
-        <button onclick="loadLessons()" style="width: auto; margin-bottom: 10px;">Обновить список</button>
+        <!-- Вкладка Занятия -->
+        <div id="tab-lessons" class="tab-content active">
+            <div class="form-card">
+                <h3 id="formTitle">Создать занятие</h3>
+                <label>Группа</label>
+                <select id="groupId"><option value="">-- Выберите группу --</option></select>
+                <label>Преподаватель</label>
+                <select id="teacherId"><option value="">-- Выберите преподавателя --</option></select>
+                <label>Дисциплина</label>
+                <select id="disciplineId"><option value="">-- Выберите дисциплину --</option></select>
+                <label>Аудитория</label>
+                <select id="roomId"><option value="">-- Выберите аудиторию --</option></select>
+                <label>Дата занятия</label>
+                <input type="date" id="date">
+                <label>Время начала</label>
+                <input type="time" id="startTime">
+                <label>Время окончания</label>
+                <input type="time" id="endTime">
+                <label>Тип занятия</label>
+                <select id="lessonType">
+                    <option value="Лекция">Лекция</option>
+                    <option value="Практика">Практика</option>
+                    <option value="Лабораторная">Лабораторная</option>
+                </select>
+                <button id="saveBtn" onclick="saveLesson()">Создать занятие</button>
+                <button id="cancelEditBtn" class="btn-secondary hidden" onclick="cancelEdit()">Отменить редактирование</button>
+                <p id="createMsg"></p>
+            </div>
 
-        <div class="filters">
-            <select id="filterGroup"><option value="">Все группы</option></select>
-            <select id="filterTeacher"><option value="">Все преподаватели</option></select>
-            <select id="filterDiscipline"><option value="">Все дисциплины</option></select>
-            <select id="filterRoom"><option value="">Все аудитории</option></select>
-            <select id="filterStatus">
-                <option value="">Все статусы</option>
-                <option value="Draft">Черновик</option>
-                <option value="Published">Опубликовано</option>
-                <option value="Cancelled">Отменено</option>
-            </select>
-            <input type="date" id="filterDate">
-            <button onclick="applyFilters()" style="width: auto;">Применить фильтры</button>
-            <button onclick="resetFilters()" style="width: auto; background: #6c757d;">Сбросить фильтры</button>
-        </div>
+            <h3>Список занятий</h3>
+            <button onclick="loadLessons()" style="width: auto; margin-bottom: 10px;">Обновить список</button>
 
-        <table id="lessonsTable">
-            <thead>
-                <tr>
-                    <th onclick="toggleSort('date')">Дата <span id="sort-date" class="sort-indicator"></span></th>
-                    <th onclick="toggleSort('time')">Время <span id="sort-time" class="sort-indicator"></span></th>
-                    <th onclick="toggleSort('group')">Группа <span id="sort-group" class="sort-indicator"></span></th>
-                    <th onclick="toggleSort('teacher')">Преподаватель <span id="sort-teacher" class="sort-indicator"></span></th>
-                    <th onclick="toggleSort('discipline')">Дисциплина <span id="sort-discipline" class="sort-indicator"></span></th>
-                    <th onclick="toggleSort('room')">Аудитория <span id="sort-room" class="sort-indicator"></span></th>
-                    <th onclick="toggleSort('status')">Статус <span id="sort-status" class="sort-indicator"></span></th>
-                    <th>Действия</th>
-                </tr>
-            </thead>
-            <tbody></tbody>
-        </table>
+            <div class="filters">
+                <select id="filterGroup"><option value="">Все группы</option></select>
+                <select id="filterTeacher"><option value="">Все преподаватели</option></select>
+                <select id="filterDiscipline"><option value="">Все дисциплины</option></select>
+                <select id="filterRoom"><option value="">Все аудитории</option></select>
+                <select id="filterStatus">
+                    <option value="">Все статусы</option>
+                    <option value="Draft">Черновик</option>
+                    <option value="Published">Опубликовано</option>
+                    <option value="Cancelled">Отменено</option>
+                </select>
+                <input type="date" id="filterDate">
+                <button onclick="applyFilters()" style="width: auto;">Применить фильтры</button>
+                <button onclick="resetFilters()" style="width: auto; background: #6c757d;">Сбросить фильтры</button>
+            </div>
 
-        <div id="historySection" class="history-card hidden">
-            <h3 id="historyTitle">История изменений</h3>
-            <button onclick="closeHistory()" class="btn-secondary" style="width:auto;">Закрыть</button>
-            <table class="history-table">
+            <table id="lessonsTable">
                 <thead>
                     <tr>
-                        <th>Действие</th>
-                        <th>Статус</th>
-                        <th>Изменения</th>
-                        <th>Дата изменения</th>
+                        <th onclick="toggleSort('date')">Дата <span id="sort-date" class="sort-indicator"></span></th>
+                        <th onclick="toggleSort('time')">Время <span id="sort-time" class="sort-indicator"></span></th>
+                        <th onclick="toggleSort('group')">Группа <span id="sort-group" class="sort-indicator"></span></th>
+                        <th onclick="toggleSort('teacher')">Преподаватель <span id="sort-teacher" class="sort-indicator"></span></th>
+                        <th onclick="toggleSort('discipline')">Дисциплина <span id="sort-discipline" class="sort-indicator"></span></th>
+                        <th onclick="toggleSort('room')">Аудитория <span id="sort-room" class="sort-indicator"></span></th>
+                        <th onclick="toggleSort('status')">Статус <span id="sort-status" class="sort-indicator"></span></th>
+                        <th>Действия</th>
                     </tr>
                 </thead>
-                <tbody id="historyBody"></tbody>
+                <tbody></tbody>
+            </table>
+
+            <div id="historySection" class="history-card hidden">
+                <h3 id="historyTitle">История изменений</h3>
+                <button onclick="closeHistory()" class="btn-secondary" style="width:auto;">Закрыть</button>
+                <table class="history-table">
+                    <thead>
+                        <tr>
+                            <th>Действие</th>
+                            <th>Статус</th>
+                            <th>Изменения</th>
+                            <th>Дата изменения</th>
+                        </tr>
+                    </thead>
+                    <tbody id="historyBody"></tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- Вкладка Группы -->
+        <div id="tab-groups" class="tab-content">
+            <div class="form-card">
+                <h3 id="groupFormTitle">Добавить группу</h3>
+                <label>Название группы</label>
+                <input type="text" id="groupName" placeholder="Например: ИС-21">
+                <button id="saveGroupBtn" onclick="saveGroup()">Добавить группу</button>
+                <button id="cancelGroupEditBtn" class="btn-secondary hidden" onclick="cancelGroupEdit()">Отменить</button>
+                <p id="groupMsg"></p>
+            </div>
+            <h3>Список групп</h3>
+            <button onclick="loadGroups()" style="width: auto; margin-bottom: 10px;">Обновить</button>
+            <table id="groupsTable" class="small-table">
+                <thead>
+                    <tr>
+                        <th>Название</th>
+                        <th>Действия</th>
+                    </tr>
+                </thead>
+                <tbody></tbody>
+            </table>
+        </div>
+
+        <!-- Вкладка Преподаватели -->
+        <div id="tab-teachers" class="tab-content">
+            <div class="form-card">
+                <h3 id="teacherFormTitle">Добавить преподавателя</h3>
+                <label>ФИО преподавателя</label>
+                <input type="text" id="teacherFullName" placeholder="Например: Иванов Иван Иванович">
+                <button id="saveTeacherBtn" onclick="saveTeacher()">Добавить преподавателя</button>
+                <button id="cancelTeacherEditBtn" class="btn-secondary hidden" onclick="cancelTeacherEdit()">Отменить</button>
+                <p id="teacherMsg"></p>
+            </div>
+            <h3>Список преподавателей</h3>
+            <button onclick="loadTeachers()" style="width: auto; margin-bottom: 10px;">Обновить</button>
+            <table id="teachersTable" class="small-table">
+                <thead>
+                    <tr>
+                        <th>ФИО</th>
+                        <th>Действия</th>
+                    </tr>
+                </thead>
+                <tbody></tbody>
+            </table>
+        </div>
+
+        <!-- Вкладка Дисциплины -->
+        <div id="tab-disciplines" class="tab-content">
+            <div class="form-card">
+                <h3 id="disciplineFormTitle">Добавить дисциплину</h3>
+                <label>Название дисциплины</label>
+                <input type="text" id="disciplineName" placeholder="Например: Математика">
+                <button id="saveDisciplineBtn" onclick="saveDiscipline()">Добавить дисциплину</button>
+                <button id="cancelDisciplineEditBtn" class="btn-secondary hidden" onclick="cancelDisciplineEdit()">Отменить</button>
+                <p id="disciplineMsg"></p>
+            </div>
+            <h3>Список дисциплин</h3>
+            <button onclick="loadDisciplines()" style="width: auto; margin-bottom: 10px;">Обновить</button>
+            <table id="disciplinesTable" class="small-table">
+                <thead>
+                    <tr>
+                        <th>Название</th>
+                        <th>Действия</th>
+                    </tr>
+                </thead>
+                <tbody></tbody>
+            </table>
+        </div>
+
+        <!-- Вкладка Аудитории -->
+        <div id="tab-rooms" class="tab-content">
+            <div class="form-card">
+                <h3 id="roomFormTitle">Добавить аудиторию</h3>
+                <label>Номер аудитории</label>
+                <input type="text" id="roomNumber" placeholder="Например: 301">
+                <button id="saveRoomBtn" onclick="saveRoom()">Добавить аудиторию</button>
+                <button id="cancelRoomEditBtn" class="btn-secondary hidden" onclick="cancelRoomEdit()">Отменить</button>
+                <p id="roomMsg"></p>
+            </div>
+            <h3>Список аудиторий</h3>
+            <button onclick="loadRooms()" style="width: auto; margin-bottom: 10px;">Обновить</button>
+            <table id="roomsTable" class="small-table">
+                <thead>
+                    <tr>
+                        <th>Номер</th>
+                        <th>Действия</th>
+                    </tr>
+                </thead>
+                <tbody></tbody>
             </table>
         </div>
     </div>
@@ -143,6 +265,10 @@
         let loadedTeachers = [];
         let loadedDisciplines = [];
         let loadedRooms = [];
+        let editingGroupId = null;
+        let editingTeacherId = null;
+        let editingDisciplineId = null;
+        let editingRoomId = null;
 
         function authHeaders() {
             return {
@@ -151,26 +277,59 @@
             };
         }
 
+        function showLoader() {
+            document.getElementById('globalLoader').classList.remove('hidden');
+        }
+
+        function hideLoader() {
+            document.getElementById('globalLoader').classList.add('hidden');
+        }
+
+        function showAlert(message, type = 'error') {
+            const alertDiv = document.getElementById('globalAlert');
+            alertDiv.innerHTML = '<div class="alert alert-' + type + '">' + message + '</div>';
+            setTimeout(() => { alertDiv.innerHTML = ''; }, 5000);
+        }
+
+        function switchTab(tabName) {
+            document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+            document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
+            event.target.classList.add('active');
+            document.getElementById('tab-' + tabName).classList.add('active');
+
+            if (tabName === 'groups') loadGroups();
+            else if (tabName === 'teachers') loadTeachers();
+            else if (tabName === 'disciplines') loadDisciplines();
+            else if (tabName === 'rooms') loadRooms();
+        }
+
         async function doLogin() {
             const login = document.getElementById('login').value;
             const password = document.getElementById('password').value;
-            const res = await fetch('/api/auth/login', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ login, password })
-            });
-            const data = await res.json();
+            showLoader();
+            try {
+                const res = await fetch('/api/auth/login', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ login, password })
+                });
+                const data = await res.json();
 
-            if (res.ok && data.role === 'admin') {
-                currentUser = data.login;
-                authToken = data.token;
-                document.getElementById('loginForm').classList.add('hidden');
-                document.getElementById('adminPanel').classList.remove('hidden');
-                document.getElementById('currentUser').textContent = currentUser;
-                await loadReferences();
-                await loadLessons();
-            } else {
-                document.getElementById('loginError').textContent = 'Неправильный пароль или имя пользователя';
+                if (res.ok && data.role === 'admin') {
+                    currentUser = data.login;
+                    authToken = data.token;
+                    document.getElementById('loginForm').classList.add('hidden');
+                    document.getElementById('adminPanel').classList.remove('hidden');
+                    document.getElementById('currentUser').textContent = currentUser;
+                    await loadReferences();
+                    await loadLessons();
+                } else {
+                    document.getElementById('loginError').textContent = 'Неправильный пароль или имя пользователя';
+                }
+            } catch (e) {
+                showAlert('Ошибка соединения с сервером. Проверьте подключение.');
+            } finally {
+                hideLoader();
             }
         }
 
@@ -186,6 +345,7 @@
         }
 
         async function loadReferences() {
+            showLoader();
             try {
                 const [groups, teachers, disciplines, rooms] = await Promise.all([
                     fetch('/api/groups').then(r => r.json()),
@@ -208,7 +368,9 @@
                 fillFilterSelect('filterDiscipline', disciplines, 'name', 'Все дисциплины');
                 fillFilterSelect('filterRoom', rooms, 'number', 'Все аудитории');
             } catch (e) {
-                console.error('Ошибка загрузки справочников:', e);
+                showAlert('Ошибка загрузки справочников');
+            } finally {
+                hideLoader();
             }
         }
 
@@ -235,9 +397,16 @@
         }
 
         async function loadLessons() {
-            const res = await fetch('/api/schedule');
-            allLessons = await res.json();
-            renderLessons();
+            showLoader();
+            try {
+                const res = await fetch('/api/schedule');
+                allLessons = await res.json();
+                renderLessons();
+            } catch (e) {
+                showAlert('Ошибка загрузки занятий');
+            } finally {
+                hideLoader();
+            }
         }
 
         function applyFilters() { renderLessons(); }
@@ -383,6 +552,7 @@
                 return;
             }
 
+            showLoader();
             try {
                 const url = editingLessonId ? '/api/schedule/lessons/' + editingLessonId : '/api/schedule/lessons';
                 const method = editingLessonId ? 'PUT' : 'POST';
@@ -412,12 +582,15 @@
             } catch (e) {
                 msg.className = 'error';
                 msg.textContent = 'Ошибка соединения с сервером';
+            } finally {
+                hideLoader();
             }
         }
 
         async function startEdit(id) {
             const msg = document.getElementById('createMsg');
             msg.textContent = '';
+            showLoader();
             try {
                 const res = await fetch('/api/schedule/lessons/' + id);
                 if (!res.ok) { msg.className = 'error'; msg.textContent = 'Занятие не найдено'; return; }
@@ -441,6 +614,8 @@
             } catch (e) {
                 msg.className = 'error';
                 msg.textContent = 'Ошибка загрузки занятия';
+            } finally {
+                hideLoader();
             }
         }
 
@@ -461,16 +636,30 @@
         }
 
         async function publishLesson(id) {
-            const res = await fetch('/api/schedule/lessons/' + id + '/publish', { method: 'POST', headers: authHeaders() });
-            if (res.status === 401) { alert('Сессия истекла.'); logout(); return; }
-            loadLessons();
+            showLoader();
+            try {
+                const res = await fetch('/api/schedule/lessons/' + id + '/publish', { method: 'POST', headers: authHeaders() });
+                if (res.status === 401) { alert('Сессия истекла.'); logout(); return; }
+                await loadLessons();
+            } catch (e) {
+                showAlert('Ошибка публикации занятия');
+            } finally {
+                hideLoader();
+            }
         }
 
         async function cancelLesson(id) {
             if (!confirm('Отменить занятие?')) return;
-            const res = await fetch('/api/schedule/lessons/' + id, { method: 'DELETE', headers: authHeaders() });
-            if (res.status === 401) { alert('Сессия истекла.'); logout(); return; }
-            loadLessons();
+            showLoader();
+            try {
+                const res = await fetch('/api/schedule/lessons/' + id, { method: 'DELETE', headers: authHeaders() });
+                if (res.status === 401) { alert('Сессия истекла.'); logout(); return; }
+                await loadLessons();
+            } catch (e) {
+                showAlert('Ошибка отмены занятия');
+            } finally {
+                hideLoader();
+            }
         }
 
         function nameById(list, id, field) {
@@ -487,6 +676,7 @@
 
             section.classList.remove('hidden');
             body.innerHTML = '';
+            showLoader();
 
             try {
                 const res = await fetch('/api/schedule/lessons/' + id + '/history');
@@ -518,6 +708,8 @@
                 const tr = document.createElement('tr');
                 addCell(tr, 'Ошибка загрузки истории');
                 body.appendChild(tr);
+            } finally {
+                hideLoader();
             }
 
             section.scrollIntoView({ behavior: 'smooth' });
@@ -539,6 +731,422 @@
 
         function closeHistory() {
             document.getElementById('historySection').classList.add('hidden');
+        }
+
+        // Управление группами
+        async function loadGroups() {
+            showLoader();
+            try {
+                const res = await fetch('/api/groups');
+                loadedGroups = await res.json();
+                renderGroups();
+            } catch (e) {
+                showAlert('Ошибка загрузки групп');
+            } finally {
+                hideLoader();
+            }
+        }
+
+        function renderGroups() {
+            const tbody = document.querySelector('#groupsTable tbody');
+            tbody.innerHTML = '';
+            loadedGroups.forEach(g => {
+                const tr = document.createElement('tr');
+                const tdName = document.createElement('td');
+                tdName.textContent = g.name;
+                tr.appendChild(tdName);
+                const tdActions = document.createElement('td');
+                appendBtn(tdActions, 'Редактировать', 'btn-edit', () => startEditGroup(g.id, g.name));
+                appendBtn(tdActions, 'Удалить', 'btn-delete', () => deleteGroup(g.id));
+                tr.appendChild(tdActions);
+                tbody.appendChild(tr);
+            });
+        }
+
+        async function saveGroup() {
+            const msg = document.getElementById('groupMsg');
+            const name = document.getElementById('groupName').value.trim();
+            if (!name) { msg.className = 'error'; msg.textContent = 'Введите название'; return; }
+
+            showLoader();
+            try {
+                const url = editingGroupId ? '/api/groups/' + editingGroupId : '/api/groups';
+                const method = editingGroupId ? 'PUT' : 'POST';
+                const res = await fetch(url, {
+                    method: method,
+                    headers: authHeaders(),
+                    body: JSON.stringify({ name: name })
+                });
+
+                if (res.status === 401) { logout(); return; }
+                const data = await res.json().catch(() => ({}));
+
+                if (res.ok) {
+                    msg.className = 'success';
+                    msg.textContent = editingGroupId ? 'Группа обновлена' : 'Группа добавлена';
+                    cancelGroupEdit();
+                    await loadGroups();
+                    await loadReferences();
+                } else {
+                    msg.className = 'error';
+                    msg.textContent = data.message || 'Ошибка';
+                }
+            } catch (e) {
+                msg.className = 'error';
+                msg.textContent = 'Ошибка соединения';
+            } finally {
+                hideLoader();
+            }
+        }
+
+        function startEditGroup(id, name) {
+            editingGroupId = id;
+            document.getElementById('groupFormTitle').textContent = 'Редактировать группу';
+            document.getElementById('saveGroupBtn').textContent = 'Сохранить';
+            document.getElementById('cancelGroupEditBtn').classList.remove('hidden');
+            document.getElementById('groupName').value = name;
+        }
+
+        function cancelGroupEdit() {
+            editingGroupId = null;
+            document.getElementById('groupFormTitle').textContent = 'Добавить группу';
+            document.getElementById('saveGroupBtn').textContent = 'Добавить группу';
+            document.getElementById('cancelGroupEditBtn').classList.add('hidden');
+            document.getElementById('groupName').value = '';
+            document.getElementById('groupMsg').textContent = '';
+        }
+
+        async function deleteGroup(id) {
+            if (!confirm('Удалить группу? Это действие нельзя отменить.')) return;
+            showLoader();
+            try {
+                const res = await fetch('/api/groups/' + id, { method: 'DELETE', headers: authHeaders() });
+                if (res.status === 401) { logout(); return; }
+                const data = await res.json().catch(() => ({}));
+                if (res.ok) {
+                    showAlert('Группа удалена', 'success');
+                    await loadGroups();
+                    await loadReferences();
+                } else {
+                    showAlert(data.message || 'Ошибка удаления');
+                }
+            } catch (e) {
+                showAlert('Ошибка соединения');
+            } finally {
+                hideLoader();
+            }
+        }
+
+        // Управление преподавателями
+        async function loadTeachers() {
+            showLoader();
+            try {
+                const res = await fetch('/api/teachers');
+                loadedTeachers = await res.json();
+                renderTeachers();
+            } catch (e) {
+                showAlert('Ошибка загрузки преподавателей');
+            } finally {
+                hideLoader();
+            }
+        }
+
+        function renderTeachers() {
+            const tbody = document.querySelector('#teachersTable tbody');
+            tbody.innerHTML = '';
+            loadedTeachers.forEach(t => {
+                const tr = document.createElement('tr');
+                const tdName = document.createElement('td');
+                tdName.textContent = t.fullName;
+                tr.appendChild(tdName);
+                const tdActions = document.createElement('td');
+                appendBtn(tdActions, 'Редактировать', 'btn-edit', () => startEditTeacher(t.id, t.fullName));
+                appendBtn(tdActions, 'Удалить', 'btn-delete', () => deleteTeacher(t.id));
+                tr.appendChild(tdActions);
+                tbody.appendChild(tr);
+            });
+        }
+
+        async function saveTeacher() {
+            const msg = document.getElementById('teacherMsg');
+            const fullName = document.getElementById('teacherFullName').value.trim();
+            if (!fullName) { msg.className = 'error'; msg.textContent = 'Введите ФИО'; return; }
+
+            showLoader();
+            try {
+                const url = editingTeacherId ? '/api/teachers/' + editingTeacherId : '/api/teachers';
+                const method = editingTeacherId ? 'PUT' : 'POST';
+                const res = await fetch(url, {
+                    method: method,
+                    headers: authHeaders(),
+                    body: JSON.stringify({ fullName: fullName })
+                });
+
+                if (res.status === 401) { logout(); return; }
+                const data = await res.json().catch(() => ({}));
+
+                if (res.ok) {
+                    msg.className = 'success';
+                    msg.textContent = editingTeacherId ? 'Преподаватель обновлён' : 'Преподаватель добавлен';
+                    cancelTeacherEdit();
+                    await loadTeachers();
+                    await loadReferences();
+                } else {
+                    msg.className = 'error';
+                    msg.textContent = data.message || 'Ошибка';
+                }
+            } catch (e) {
+                msg.className = 'error';
+                msg.textContent = 'Ошибка соединения';
+            } finally {
+                hideLoader();
+            }
+        }
+
+        function startEditTeacher(id, fullName) {
+            editingTeacherId = id;
+            document.getElementById('teacherFormTitle').textContent = 'Редактировать преподавателя';
+            document.getElementById('saveTeacherBtn').textContent = 'Сохранить';
+            document.getElementById('cancelTeacherEditBtn').classList.remove('hidden');
+            document.getElementById('teacherFullName').value = fullName;
+        }
+
+        function cancelTeacherEdit() {
+            editingTeacherId = null;
+            document.getElementById('teacherFormTitle').textContent = 'Добавить преподавателя';
+            document.getElementById('saveTeacherBtn').textContent = 'Добавить преподавателя';
+            document.getElementById('cancelTeacherEditBtn').classList.add('hidden');
+            document.getElementById('teacherFullName').value = '';
+            document.getElementById('teacherMsg').textContent = '';
+        }
+
+        async function deleteTeacher(id) {
+            if (!confirm('Удалить преподавателя? Это действие нельзя отменить.')) return;
+            showLoader();
+            try {
+                const res = await fetch('/api/teachers/' + id, { method: 'DELETE', headers: authHeaders() });
+                if (res.status === 401) { logout(); return; }
+                const data = await res.json().catch(() => ({}));
+                if (res.ok) {
+                    showAlert('Преподаватель удалён', 'success');
+                    await loadTeachers();
+                    await loadReferences();
+                } else {
+                    showAlert(data.message || 'Ошибка удаления');
+                }
+            } catch (e) {
+                showAlert('Ошибка соединения');
+            } finally {
+                hideLoader();
+            }
+        }
+
+        // Управление дисциплинами
+        async function loadDisciplines() {
+            showLoader();
+            try {
+                const res = await fetch('/api/disciplines');
+                loadedDisciplines = await res.json();
+                renderDisciplines();
+            } catch (e) {
+                showAlert('Ошибка загрузки дисциплин');
+            } finally {
+                hideLoader();
+            }
+        }
+
+        function renderDisciplines() {
+            const tbody = document.querySelector('#disciplinesTable tbody');
+            tbody.innerHTML = '';
+            loadedDisciplines.forEach(d => {
+                const tr = document.createElement('tr');
+                const tdName = document.createElement('td');
+                tdName.textContent = d.name;
+                tr.appendChild(tdName);
+                const tdActions = document.createElement('td');
+                appendBtn(tdActions, 'Редактировать', 'btn-edit', () => startEditDiscipline(d.id, d.name));
+                appendBtn(tdActions, 'Удалить', 'btn-delete', () => deleteDiscipline(d.id));
+                tr.appendChild(tdActions);
+                tbody.appendChild(tr);
+            });
+        }
+
+        async function saveDiscipline() {
+            const msg = document.getElementById('disciplineMsg');
+            const name = document.getElementById('disciplineName').value.trim();
+            if (!name) { msg.className = 'error'; msg.textContent = 'Введите название'; return; }
+
+            showLoader();
+            try {
+                const url = editingDisciplineId ? '/api/disciplines/' + editingDisciplineId : '/api/disciplines';
+                const method = editingDisciplineId ? 'PUT' : 'POST';
+                const res = await fetch(url, {
+                    method: method,
+                    headers: authHeaders(),
+                    body: JSON.stringify({ name: name })
+                });
+
+                if (res.status === 401) { logout(); return; }
+                const data = await res.json().catch(() => ({}));
+
+                if (res.ok) {
+                    msg.className = 'success';
+                    msg.textContent = editingDisciplineId ? 'Дисциплина обновлена' : 'Дисциплина добавлена';
+                    cancelDisciplineEdit();
+                    await loadDisciplines();
+                    await loadReferences();
+                } else {
+                    msg.className = 'error';
+                    msg.textContent = data.message || 'Ошибка';
+                }
+            } catch (e) {
+                msg.className = 'error';
+                msg.textContent = 'Ошибка соединения';
+            } finally {
+                hideLoader();
+            }
+        }
+
+        function startEditDiscipline(id, name) {
+            editingDisciplineId = id;
+            document.getElementById('disciplineFormTitle').textContent = 'Редактировать дисциплину';
+            document.getElementById('saveDisciplineBtn').textContent = 'Сохранить';
+            document.getElementById('cancelDisciplineEditBtn').classList.remove('hidden');
+            document.getElementById('disciplineName').value = name;
+        }
+
+        function cancelDisciplineEdit() {
+            editingDisciplineId = null;
+            document.getElementById('disciplineFormTitle').textContent = 'Добавить дисциплину';
+            document.getElementById('saveDisciplineBtn').textContent = 'Добавить дисциплину';
+            document.getElementById('cancelDisciplineEditBtn').classList.add('hidden');
+            document.getElementById('disciplineName').value = '';
+            document.getElementById('disciplineMsg').textContent = '';
+        }
+
+        async function deleteDiscipline(id) {
+            if (!confirm('Удалить дисциплину? Это действие нельзя отменить.')) return;
+            showLoader();
+            try {
+                const res = await fetch('/api/disciplines/' + id, { method: 'DELETE', headers: authHeaders() });
+                if (res.status === 401) { logout(); return; }
+                const data = await res.json().catch(() => ({}));
+                if (res.ok) {
+                    showAlert('Дисциплина удалена', 'success');
+                    await loadDisciplines();
+                    await loadReferences();
+                } else {
+                    showAlert(data.message || 'Ошибка удаления');
+                }
+            } catch (e) {
+                showAlert('Ошибка соединения');
+            } finally {
+                hideLoader();
+            }
+        }
+
+        // Управление аудиториями
+        async function loadRooms() {
+            showLoader();
+            try {
+                const res = await fetch('/api/rooms');
+                loadedRooms = await res.json();
+                renderRooms();
+            } catch (e) {
+                showAlert('Ошибка загрузки аудиторий');
+            } finally {
+                hideLoader();
+            }
+        }
+
+        function renderRooms() {
+            const tbody = document.querySelector('#roomsTable tbody');
+            tbody.innerHTML = '';
+            loadedRooms.forEach(r => {
+                const tr = document.createElement('tr');
+                const tdNumber = document.createElement('td');
+                tdNumber.textContent = r.number;
+                tr.appendChild(tdNumber);
+                const tdActions = document.createElement('td');
+                appendBtn(tdActions, 'Редактировать', 'btn-edit', () => startEditRoom(r.id, r.number));
+                appendBtn(tdActions, 'Удалить', 'btn-delete', () => deleteRoom(r.id));
+                tr.appendChild(tdActions);
+                tbody.appendChild(tr);
+            });
+        }
+
+        async function saveRoom() {
+            const msg = document.getElementById('roomMsg');
+            const number = document.getElementById('roomNumber').value.trim();
+            if (!number) { msg.className = 'error'; msg.textContent = 'Введите номер'; return; }
+
+            showLoader();
+            try {
+                const url = editingRoomId ? '/api/rooms/' + editingRoomId : '/api/rooms';
+                const method = editingRoomId ? 'PUT' : 'POST';
+                const res = await fetch(url, {
+                    method: method,
+                    headers: authHeaders(),
+                    body: JSON.stringify({ number: number })
+                });
+
+                if (res.status === 401) { logout(); return; }
+                const data = await res.json().catch(() => ({}));
+
+                if (res.ok) {
+                    msg.className = 'success';
+                    msg.textContent = editingRoomId ? 'Аудитория обновлена' : 'Аудитория добавлена';
+                    cancelRoomEdit();
+                    await loadRooms();
+                    await loadReferences();
+                } else {
+                    msg.className = 'error';
+                    msg.textContent = data.message || 'Ошибка';
+                }
+            } catch (e) {
+                msg.className = 'error';
+                msg.textContent = 'Ошибка соединения';
+            } finally {
+                hideLoader();
+            }
+        }
+
+        function startEditRoom(id, number) {
+            editingRoomId = id;
+            document.getElementById('roomFormTitle').textContent = 'Редактировать аудиторию';
+            document.getElementById('saveRoomBtn').textContent = 'Сохранить';
+            document.getElementById('cancelRoomEditBtn').classList.remove('hidden');
+            document.getElementById('roomNumber').value = number;
+        }
+
+        function cancelRoomEdit() {
+            editingRoomId = null;
+            document.getElementById('roomFormTitle').textContent = 'Добавить аудиторию';
+            document.getElementById('saveRoomBtn').textContent = 'Добавить аудиторию';
+            document.getElementById('cancelRoomEditBtn').classList.add('hidden');
+            document.getElementById('roomNumber').value = '';
+            document.getElementById('roomMsg').textContent = '';
+        }
+
+        async function deleteRoom(id) {
+            if (!confirm('Удалить аудиторию? Это действие нельзя отменить.')) return;
+            showLoader();
+            try {
+                const res = await fetch('/api/rooms/' + id, { method: 'DELETE', headers: authHeaders() });
+                if (res.status === 401) { logout(); return; }
+                const data = await res.json().catch(() => ({}));
+                if (res.ok) {
+                    showAlert('Аудитория удалена', 'success');
+                    await loadRooms();
+                    await loadReferences();
+                } else {
+                    showAlert(data.message || 'Ошибка удаления');
+                }
+            } catch (e) {
+                showAlert('Ошибка соединения');
+            } finally {
+                hideLoader();
+            }
         }
     </script>
 </body>

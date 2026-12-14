@@ -1,75 +1,93 @@
 using ElectronicSchedule.Api.Data;
 using ElectronicSchedule.Contracts;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 
 namespace ElectronicSchedule.Api.Controllers;
 
 [ApiController]
-[Route("api/[controller]")]
+[Route("api/groups")]
 [Produces("application/json")]
 public class GroupsController : ControllerBase
 {
     private readonly ApplicationDbContext _db;
-    public GroupsController(ApplicationDbContext db) { _db = db; }
+
+    public GroupsController(ApplicationDbContext db)
+    {
+        _db = db;
+    }
 
     [HttpGet]
-    [ProducesResponseType(typeof(IEnumerable<GroupEntity>), 200)]
-    public async Task<IActionResult> GetAll(CancellationToken cancellationToken)
+    [AllowAnonymous]
+    [ProducesResponseType(typeof(IEnumerable<GroupDto>), 200)]
+    public async Task<IActionResult> GetGroups(CancellationToken cancellationToken)
     {
-        var groups = await _db.Groups.OrderBy(g => g.Name).ToListAsync(cancellationToken);
+        var groups = await _db.Groups
+            .OrderBy(g => g.Name)
+            .Select(g => new GroupDto { Id = g.Id, Name = g.Name })
+            .ToListAsync(cancellationToken);
         return Ok(groups);
     }
 
-    [HttpGet("{id}")]
-    [ProducesResponseType(typeof(GroupEntity), 200)]
-    [ProducesResponseType(404)]
-    public async Task<IActionResult> GetById(Guid id, CancellationToken cancellationToken)
-    {
-        var group = await _db.Groups.FindAsync(new object[] { id }, cancellationToken);
-        if (group == null) return NotFound(new { message = "Группа не найдена" });
-        return Ok(group);
-    }
-
     [HttpPost]
-    [ProducesResponseType(typeof(GroupEntity), 201)]
+    [Authorize(Roles = "admin")]
+    [ProducesResponseType(typeof(GroupDto), 201)]
     [ProducesResponseType(400)]
-    public async Task<IActionResult> Create([FromBody] CreateGroupRequest request, CancellationToken cancellationToken)
+    [ProducesResponseType(409)]
+    public async Task<IActionResult> CreateGroup([FromBody] GroupDto request, CancellationToken cancellationToken)
     {
-        if (string.IsNullOrWhiteSpace(request.Name)) return BadRequest(new { message = "Название группы не может быть пустым" });
+        if (string.IsNullOrWhiteSpace(request.Name))
+            return BadRequest(new { message = "Название группы обязательно" });
+
+        if (await _db.Groups.AnyAsync(g => g.Name == request.Name, cancellationToken))
+            return Conflict(new { message = "Группа с таким названием уже существует" });
+
         var group = new GroupEntity { Id = Guid.NewGuid(), Name = request.Name.Trim() };
         _db.Groups.Add(group);
         await _db.SaveChangesAsync(cancellationToken);
-        return CreatedAtAction(nameof(GetById), new { id = group.Id }, group);
+
+        return CreatedAtAction(nameof(GetGroups), new { id = group.Id }, new GroupDto { Id = group.Id, Name = group.Name });
     }
 
     [HttpPut("{id}")]
+    [Authorize(Roles = "admin")]
     [ProducesResponseType(204)]
     [ProducesResponseType(404)]
-    public async Task<IActionResult> Update(Guid id, [FromBody] UpdateGroupRequest request, CancellationToken cancellationToken)
+    [ProducesResponseType(409)]
+    public async Task<IActionResult> UpdateGroup(Guid id, [FromBody] GroupDto request, CancellationToken cancellationToken)
     {
+        if (string.IsNullOrWhiteSpace(request.Name))
+            return BadRequest(new { message = "Название группы обязательно" });
+
         var group = await _db.Groups.FindAsync(new object[] { id }, cancellationToken);
-        if (group == null) return NotFound(new { message = "Группа не найдена" });
-        if (string.IsNullOrWhiteSpace(request.Name)) return BadRequest(new { message = "Название группы не может быть пустым" });
+        if (group == null)
+            return NotFound(new { message = "Группа не найдена" });
+
+        if (await _db.Groups.AnyAsync(g => g.Name == request.Name && g.Id != id, cancellationToken))
+            return Conflict(new { message = "Группа с таким названием уже существует" });
+
         group.Name = request.Name.Trim();
         await _db.SaveChangesAsync(cancellationToken);
         return NoContent();
     }
 
     [HttpDelete("{id}")]
+    [Authorize(Roles = "admin")]
     [ProducesResponseType(204)]
     [ProducesResponseType(404)]
     [ProducesResponseType(409)]
-    public async Task<IActionResult> Delete(Guid id, CancellationToken cancellationToken)
+    public async Task<IActionResult> DeleteGroup(Guid id, CancellationToken cancellationToken)
     {
         var group = await _db.Groups.FindAsync(new object[] { id }, cancellationToken);
-        if (group == null) return NotFound(new { message = "Группа не найдена" });
+        if (group == null)
+            return NotFound(new { message = "Группа не найдена" });
+
         if (await _db.Lessons.AnyAsync(l => l.GroupId == id, cancellationToken))
-            return Conflict(new { message = "Невозможно удалить группу: существуют связанные занятия" });
+            return Conflict(new { message = "Нельзя удалить группу, на которую есть ссылки в занятиях" });
+
         _db.Groups.Remove(group);
         await _db.SaveChangesAsync(cancellationToken);
         return NoContent();
     }
 }
-public record CreateGroupRequest(string Name);
-public record UpdateGroupRequest(string Name);
