@@ -83,3 +83,5 @@ app.MapControllers();
 
 System.Console.WriteLine("Приложение запущено: http://localhost:5000");
 app.Run();
+
+public partial class Program { }

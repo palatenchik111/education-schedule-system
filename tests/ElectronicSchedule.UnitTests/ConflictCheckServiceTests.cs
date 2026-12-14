@@ -1,3 +1,4 @@
+using Xunit;
 using ElectronicSchedule.Contracts;
 using ElectronicSchedule.Conflicts;
 using Moq;
