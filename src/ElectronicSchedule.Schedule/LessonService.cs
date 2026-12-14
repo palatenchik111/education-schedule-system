@@ -25,16 +25,48 @@ public class LessonService
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
     }
 
+    private static OperationResult? ValidateLessonRequest(CreateLessonRequest? request)
+    {
+        if (request is null)
+            return OperationResult.Fail("NULL_REQUEST", "Запрос не может быть null");
+
+        if (request.GroupId == Guid.Empty)
+            return OperationResult.Fail("INVALID_GROUP", "Не указан идентификатор группы");
+
+        if (request.TeacherId == Guid.Empty)
+            return OperationResult.Fail("INVALID_TEACHER", "Не указан идентификатор преподавателя");
+
+        if (request.DisciplineId == Guid.Empty)
+            return OperationResult.Fail("INVALID_DISCIPLINE", "Не указан идентификатор дисциплины");
+
+        if (request.RoomId == Guid.Empty)
+            return OperationResult.Fail("INVALID_ROOM", "Не указан идентификатор аудитории");
+
+        if (request.StartTime >= request.EndTime)
+            return OperationResult.Fail("INVALID_TIME_RANGE", "Время начала должно быть раньше времени окончания");
+
+        if (string.IsNullOrWhiteSpace(request.LessonType))
+            return OperationResult.Fail("INVALID_LESSON_TYPE", "Не указан тип занятия");
+
+        if (!LessonConstants.AllowedLessonTypes.Contains(request.LessonType))
+            return OperationResult.Fail(
+                "INVALID_LESSON_TYPE",
+                $"Недопустимый тип занятия. Разрешённые значения: {string.Join(", ", LessonConstants.AllowedLessonTypes)}");
+
+        return null;
+    }
+
     public async Task<OperationResult> CreateLessonAsync(
         CreateLessonRequest request,
         string? changedBy = null,
         CancellationToken cancellationToken = default)
     {
-        if (request is null)
-            return OperationResult.Fail("NULL_REQUEST", "Запрос не может быть null");
+        var validationError = ValidateLessonRequest(request);
+        if (validationError != null)
+            return validationError;
 
         var refResult = await _referenceService.ValidateLessonReferencesAsync(
-            request.GroupId, request.TeacherId, request.DisciplineId, request.RoomId,
+            request!.GroupId, request.TeacherId, request.DisciplineId, request.RoomId,
             cancellationToken);
         if (!refResult.Success)
             return refResult;
@@ -101,6 +133,10 @@ public class LessonService
         string? changedBy = null,
         CancellationToken cancellationToken = default)
     {
+        var validationError = ValidateLessonRequest(request);
+        if (validationError != null)
+            return validationError;
+
         var lesson = await _db.Set<LessonEntity>().FindAsync(new object[] { lessonId }, cancellationToken);
         if (lesson == null)
             return OperationResult.Fail("LESSON_NOT_FOUND", "Занятие не найдено");
@@ -109,7 +145,7 @@ public class LessonService
             return OperationResult.Fail("CANNOT_EDIT_PUBLISHED", "Нельзя редактировать опубликованное занятие. Сначала отмените его.");
 
         var refResult = await _referenceService.ValidateLessonReferencesAsync(
-            request.GroupId, request.TeacherId, request.DisciplineId, request.RoomId,
+            request!.GroupId, request.TeacherId, request.DisciplineId, request.RoomId,
             cancellationToken);
         if (!refResult.Success)
             return refResult;
@@ -184,6 +220,9 @@ public class LessonService
         string? changedBy = null,
         CancellationToken cancellationToken = default)
     {
+        if (lessonId == Guid.Empty)
+            return OperationResult.Fail("INVALID_ID", "Не указан идентификатор занятия");
+
         var lesson = await _db.Set<LessonEntity>().FindAsync(new object[] { lessonId }, cancellationToken);
         if (lesson == null)
             return OperationResult.Fail("LESSON_NOT_FOUND", "Занятие не найдено");
@@ -206,6 +245,9 @@ public class LessonService
         string? changedBy = null,
         CancellationToken cancellationToken = default)
     {
+        if (lessonId == Guid.Empty)
+            return OperationResult.Fail("INVALID_ID", "Не указан идентификатор занятия");
+
         var lesson = await _db.Set<LessonEntity>().FindAsync(new object[] { lessonId }, cancellationToken);
         if (lesson == null)
             return OperationResult.Fail("LESSON_NOT_FOUND", "Занятие не найдено");

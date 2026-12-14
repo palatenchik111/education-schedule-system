@@ -1,8 +1,6 @@
-using ElectronicSchedule.Api.Data;
 using ElectronicSchedule.Contracts;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.EntityFrameworkCore;
 
 namespace ElectronicSchedule.Api.Controllers;
 
@@ -11,83 +9,51 @@ namespace ElectronicSchedule.Api.Controllers;
 [Produces("application/json")]
 public class DisciplinesController : ControllerBase
 {
-    private readonly ApplicationDbContext _db;
+    private readonly IReferenceDataService _referenceService;
 
-    public DisciplinesController(ApplicationDbContext db)
+    public DisciplinesController(IReferenceDataService referenceService)
     {
-        _db = db;
+        _referenceService = referenceService;
     }
 
     [HttpGet]
     [AllowAnonymous]
-    [ProducesResponseType(typeof(IEnumerable<DisciplineDto>), 200)]
     public async Task<IActionResult> GetDisciplines(CancellationToken cancellationToken)
     {
-        var disciplines = await _db.Disciplines
-            .OrderBy(d => d.Name)
-            .Select(d => new DisciplineDto { Id = d.Id, Name = d.Name })
-            .ToListAsync(cancellationToken);
+        var disciplines = await _referenceService.GetDisciplinesAsync(cancellationToken);
         return Ok(disciplines);
     }
 
     [HttpPost]
     [Authorize(Roles = "admin")]
-    [ProducesResponseType(typeof(DisciplineDto), 201)]
-    [ProducesResponseType(400)]
-    [ProducesResponseType(409)]
     public async Task<IActionResult> CreateDiscipline([FromBody] DisciplineDto request, CancellationToken cancellationToken)
     {
-        if (string.IsNullOrWhiteSpace(request.Name))
-            return BadRequest(new { message = "Название дисциплины обязательно" });
+        var result = await _referenceService.CreateDisciplineAsync(request.Name, cancellationToken);
+        if (!result.Success)
+            return StatusCode(result.ErrorCode == "DUPLICATE_NAME" ? 409 : 400, new { message = result.Message });
 
-        if (await _db.Disciplines.AnyAsync(d => d.Name == request.Name, cancellationToken))
-            return Conflict(new { message = "Дисциплина с таким названием уже существует" });
-
-        var discipline = new DisciplineEntity { Id = Guid.NewGuid(), Name = request.Name.Trim() };
-        _db.Disciplines.Add(discipline);
-        await _db.SaveChangesAsync(cancellationToken);
-
-        return CreatedAtAction(nameof(GetDisciplines), new { id = discipline.Id }, new DisciplineDto { Id = discipline.Id, Name = discipline.Name });
+        return CreatedAtAction(nameof(GetDisciplines), new { id = ((DisciplineEntity)result.Data!).Id }, result.Data);
     }
 
     [HttpPut("{id}")]
     [Authorize(Roles = "admin")]
-    [ProducesResponseType(204)]
-    [ProducesResponseType(404)]
-    [ProducesResponseType(409)]
     public async Task<IActionResult> UpdateDiscipline(Guid id, [FromBody] DisciplineDto request, CancellationToken cancellationToken)
     {
-        if (string.IsNullOrWhiteSpace(request.Name))
-            return BadRequest(new { message = "Название дисциплины обязательно" });
+        var result = await _referenceService.UpdateDisciplineAsync(id, request.Name, cancellationToken);
+        if (!result.Success)
+            return StatusCode(result.ErrorCode == "DUPLICATE_NAME" ? 409 : 404, new { message = result.Message });
 
-        var discipline = await _db.Disciplines.FindAsync(new object[] { id }, cancellationToken);
-        if (discipline == null)
-            return NotFound(new { message = "Дисциплина не найдена" });
-
-        if (await _db.Disciplines.AnyAsync(d => d.Name == request.Name && d.Id != id, cancellationToken))
-            return Conflict(new { message = "Дисциплина с таким названием уже существует" });
-
-        discipline.Name = request.Name.Trim();
-        await _db.SaveChangesAsync(cancellationToken);
         return NoContent();
     }
 
     [HttpDelete("{id}")]
     [Authorize(Roles = "admin")]
-    [ProducesResponseType(204)]
-    [ProducesResponseType(404)]
-    [ProducesResponseType(409)]
     public async Task<IActionResult> DeleteDiscipline(Guid id, CancellationToken cancellationToken)
     {
-        var discipline = await _db.Disciplines.FindAsync(new object[] { id }, cancellationToken);
-        if (discipline == null)
-            return NotFound(new { message = "Дисциплина не найдена" });
+        var result = await _referenceService.DeleteDisciplineAsync(id, cancellationToken);
+        if (!result.Success)
+            return StatusCode(result.ErrorCode == "HAS_REFERENCES" ? 409 : 404, new { message = result.Message });
 
-        if (await _db.Lessons.AnyAsync(l => l.DisciplineId == id, cancellationToken))
-            return Conflict(new { message = "Нельзя удалить дисциплину, на которую есть ссылки в занятиях" });
-
-        _db.Disciplines.Remove(discipline);
-        await _db.SaveChangesAsync(cancellationToken);
         return NoContent();
     }
 }

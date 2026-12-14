@@ -2,7 +2,6 @@ using ElectronicSchedule.Api.Data;
 using ElectronicSchedule.Api.Services;
 using ElectronicSchedule.Conflicts;
 using ElectronicSchedule.Contracts;
-using ElectronicSchedule.Reference;
 using ElectronicSchedule.Schedule;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
